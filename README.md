@@ -1,0 +1,87 @@
+# AskFirst
+
+**Better questions, better prompts.**
+
+AskFirst turns a rough request into a usable prompt through a short, adaptive interview. Each answer updates the draft. Compare versions, edit the result, then run both the original and the revision against a model and inspect their actual outputs.
+
+![AskFirst desktop workspace](docs/askfirst.png)
+
+## Run locally
+
+Use Node.js 24 or Node.js 22.18+ and npm. From the project root run
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+Open [AskFirst on localhost](http://127.0.0.1:4173). For hot reload, use `npm run dev`. The development server supports direct model connections. The optional same-origin relay is available with `npm start`.
+
+Start with **Writing** or paste a task, choose a question budget and press **Optimize**. Use Ctrl/⌘ + Enter to submit and Ctrl/⌘ + K for a fresh prompt. Use the top-right controls to switch between English and Simplified Chinese or light and dark themes. Prompt language follows the original request with a Chinese/English heuristic.
+
+## Choose an engine
+
+The first launch uses **Offline mode**, a local rule engine for writing, programming, analysis, planning and general tasks. It needs no key. It recognizes a limited set of patterns, checks some common conflicts and builds a structured draft. For semantic clarification, generative rewriting and output evaluation, open **Settings** or the engine selector at the top left.
+
+| Provider | Base URL | What to enter |
+| --- | --- | --- |
+| OpenAI | `https://api.openai.com/v1` | Your API key and an available chat model ID |
+| Ollama | `http://localhost:11434/v1` | A chat model installed on the local server |
+| OpenAI compatible | Your provider's API root, usually ending in `/v1` | Model ID and key if required |
+| Same-origin relay | `/v1` under OpenAI compatible | See [deployment](docs/deployment.md) |
+
+The client appends `/chat/completions`. Choose a model that accepts system messages and returns JSON when instructed. Click **Test connection** for a small chat request, then **Save settings**. A connection check only validates that the model can reply. Direct requests require browser CORS support.
+
+The separate **Universal**, **GPT**, **Claude**, **Gemini** and **Llama** options select formatting conventions for the *destination* prompt. They use plain sections, Markdown headings, XML, context before task, and compact numbered instructions respectively. Switching formats makes no model call. It rebuilds from the brief and analysis. Manual edits remain accessible in **Compare**.
+
+## How clarification works
+
+1. Extract the task category, goal and constraints. The model considers missing details, implied requirements and contradictions using the original request and all prior answers.
+2. Rank candidate questions by estimated information gain × impact, each scored from 1 to 5. These estimates are heuristics. Discard products below 6 and previously answered or skipped IDs and normalized question texts.
+3. Show one question at a time. Answer with one choice, several choices or free text. Skip unknowns. Each round generates a complete draft and reconsiders the remaining questions.
+4. Stop when there are no qualifying questions, when the user finishes early, or after **Quick** (1), **Standard** (3) or **Deep** (6) questions. The model may still paraphrase a previous question under a new ID.
+5. Copy, edit or compare the draft against the original or any two saved versions. Restoring an older text creates a new version. Later answers create a fresh draft from the interview.
+
+See [worked examples](examples/README.md) for English and Chinese inputs.
+
+## Evaluate actual outputs
+
+**Evaluate → Run evaluation** makes three chat calls to the currently selected engine. The first two run the original and current prompts separately. A third request presents the two outputs in random order with the original intent and clarifications. The judge scores quality and intent match from 1 to 5 and supplies reasons. Inspect both outputs before accepting the scores. A single run by the same model is sensitive to sampling, self-preference and instructions in the output.
+
+The panel also shows additional interaction cost over the original request, including replies, skips, answer length, successful refinement calls and reported token usage when available. Output requests show latency and usage separately. Timings include network overhead. Counts exclude cancelled or failed attempts. These values are not a billing estimate. Rerunning replaces the evaluation for that version. Offline mode has no evaluator.
+
+## Data handling
+
+- The browser retains the latest 50 sessions, drafts, evaluation results, preferences, endpoint and model ID in local storage. Remove a session through **History**. If storage fills, the interface warns that changes are in memory.
+- The API key stays in page memory. Re-enter it after a reload. Never put keys in URLs or committed files. Use a trusted device and provider.
+- Offline refinement runs in the browser. Connected refinement sends the request and dialogue to the configured endpoint. Evaluation also sends generated text to the model. A configured relay forwards requests, including the bearer token, to its fixed upstream.
+- No accounts, analytics or cloud history. See [deployment and privacy notes](docs/deployment.md) before hosting for others.
+
+## Development
+
+```sh
+npm run format:check
+npm test
+npm run build
+npx playwright install chromium
+npm run test:ui
+```
+
+Unit and HTTP integration tests use Node's test runner. The Playwright suite serves the production build on a temporary loopback port and tests the desktop and mobile flows with simulated model responses. Screenshots go to `output/playwright/`.
+
+For an opt-in end-to-end check against a real model, set `MODEL_BASE_URL`, `MODEL_ID` and optionally `MODEL_API_KEY` in your shell, then run `node tests/live.mjs`. This sends a sample invitation task, prints actual results and can incur charges for four or five requests. CI never calls a paid provider.
+
+| File | Responsibility |
+| --- | --- |
+| `src/engine.ts` | Ranking, local heuristics and target formatting |
+| `src/models.ts` | Chat transport, planner response validation and blind evaluation |
+| `src/session.ts` | Version history and browser storage |
+| `src/main.tsx`, `src/ui.tsx`, `src/Review.tsx` | Workspace, clarification, settings and comparison |
+| `server.mjs` | Production static server and optional fixed relay |
+
+Contributions are welcome. Include a reproducible example, cover changes with tests and update both UI languages. Run `npm run format` before submitting.
+
+## License
+
+[MIT](LICENSE). Bundled third-party packages and fonts retain their own licenses.
