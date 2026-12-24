@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { diffWordsWithSpace } from 'diff'
 import { ArrowRight, Download, FlaskConical, LoaderCircle } from 'lucide-react'
 import { translator, type Lang } from './engine'
-import type { EvaluationStep } from './models'
+import type { EvaluationStep, Evaluation } from './models'
 import { interactionCost, type Session, type Version } from './session'
 import {
   scoreChange,
@@ -162,9 +162,7 @@ function Cost({ s, report, lang }: { s: Session; report?: Report; lang: Lang }) 
 
 function Results({ s, report, lang }: { s: Session; report: Report; lang: Lang }) {
   const { pair, result } = report
-  const { original, optimized } = result
   const t = translator(lang)
-  const total = totalTokens(result)
   return (
     <>
       <div className="row between reportHeader">
@@ -177,10 +175,36 @@ function Results({ s, report, lang }: { s: Session; report: Report; lang: Lang }
           {t('Export Markdown', '导出 Markdown')}
         </button>
       </div>
+      <Outputs
+        result={result}
+        lang={lang}
+        labels={pair.map((n) => versionLabel(n, lang))}
+        prompts={pair.map((n) => promptAt(s, n))}
+      />
+    </>
+  )
+}
+
+export function Outputs({
+  result,
+  lang,
+  labels,
+  prompts,
+}: {
+  result: Evaluation
+  lang: Lang
+  labels: string[]
+  prompts: string[]
+}) {
+  const { original, optimized } = result
+  const total = totalTokens(result)
+  const t = translator(lang)
+  return (
+    <>
       <div className="outputs">
         {[original, optimized].map((r, i) => (
           <section key={i}>
-            <h3>{versionLabel(pair[i], lang)}</h3>
+            <h3>{labels[i]}</h3>
             <b>
               {t('Quality', '质量')} {r.quality}/5 · {t('Intent match', '意图匹配')} {r.match}/5
             </b>
@@ -190,7 +214,7 @@ function Results({ s, report, lang }: { s: Session; report: Report; lang: Lang }
             </small>
             <details className="sourcePrompt">
               <summary>{t('View prompt', '查看提示词')}</summary>
-              <pre>{promptAt(s, pair[i])}</pre>
+              <pre>{prompts[i]}</pre>
             </details>
             <pre>{r.content}</pre>
           </section>

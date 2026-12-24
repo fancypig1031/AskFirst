@@ -128,6 +128,7 @@ export function parseAnalysis(text: string, lang: Lang): Analysis {
       source: 'model',
       impact: score(q.impact, lang),
       gain: score(q.gain, lang),
+      answerability: q.answerability == null ? undefined : score(q.answerability, lang),
     }
   })
   return {
@@ -154,13 +155,13 @@ export async function analyze(c: Config, brief: Brief, signal: AbortSignal) {
     'Return ONLY a JSON object in the following schema. Write all natural language in ' +
       (brief.lang === 'zh' ? 'Simplified Chinese' : 'English') +
       '.',
-    '{"type":"short task category","goal":"specific objective","constraints":["verbatim constraint from request"],"fields":[{"id":"audience","label":"Audience","value":"exact quote from request"}],"instructions":"...","format":"...","assumptions":[{"id":"tone","label":"Tone","value":"...","why":"..."}],"questions":[{"id":"audience","text":"...","why":"...","kind":"single","options":["...","..."],"gain":4,"impact":5,"conflict":false}]}',
+    '{"type":"short task category","goal":"specific objective","constraints":["verbatim constraint from request"],"fields":[{"id":"audience","label":"Audience","value":"exact quote from request"}],"instructions":"...","format":"...","assumptions":[{"id":"tone","label":"Tone","value":"...","why":"..."}],"questions":[{"id":"audience","text":"...","why":"...","kind":"single","options":["...","..."],"gain":4,"impact":5,"answerability":4,"conflict":false}]}',
     'instructions and format are the polished executable prompt body and output specification for a separate AI. Original request and answered Q&A will automatically be prepended. Do not repeat them. Add concrete domain-specific steps, quality checks and useful structure. Keep all optional defaults outside instructions and format. Preserve intent, avoid fabricated facts or unrequested restrictions. Do not refer to this dialogue.',
     'Fields: only quote explicitly stated requirements verbatim. Identify the audience, platform, format, scope or budget if provided. Do not ask about or suggest defaults for known fields.',
     'Assumptions: suggest up to three optional defaults with clear reasons. Use stable English IDs matching the question for the same field. Use [] when no assumptions are helpful. Never treat assumptions as facts or repeat dismissed defaults. Only explicit clarifications override conflicting instructions.',
     'Mark genuine contradictions with conflict=true. Give exactly two mutually exclusive verbatim excerpts from the request or answers as options. Report unresolved conflicts even when remaining=0. Never reopen a resolved conflict.',
     'Propose at most four independent candidate questions only if the answers would materially change the output. Address conflicts first. Use stable semantic ids. Never repeat, paraphrase or ask for known or skipped (null) details. Return [] if sufficient or budget exhausted except for unresolved conflicts.',
-    'Use kind single or multi with concise options, or text with options []. Explain the consequence in why. Rate gain (uncertainty removed) and impact (effect on quality) separately from 1 to 5. In quick mode consider only decisive uncertainties.',
+    'Use kind single or multi with concise options, or text with options []. Explain the consequence in why. Rate gain (remaining uncertainty removed), impact (effect on quality) and answerability (1 requires outside research, 5 immediately known) separately from 1 to 5. In quick mode consider only decisive uncertainties.',
   ].join('\n')
   const result = await chat(
     c,

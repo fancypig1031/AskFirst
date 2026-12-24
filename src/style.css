@@ -828,8 +828,57 @@ dialog:has(.intent-body) {
     min-height: 36px;
   }
 }
-.answers {
-  margin-top: -7px;
+.answerTools {
+  margin-top: -12px;
+  padding-bottom: 12px;
+}
+.answers summary {
+  min-height: 34px;
+  font-size: 13px;
+}
+.valueButton {
+  float: right;
+  color: var(--muted);
+  font-size: 13px;
+  min-height: 34px;
+  padding: 0 5px;
+}
+.valueButton svg {
+  width: 15px;
+}
+.valuePanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.valuePanel select {
+  margin-top: 6px;
+  text-overflow: ellipsis;
+}
+.valuePanel > p,
+.valuePanel h3 {
+  margin: 0;
+}
+.valuePanel > p:first-of-type {
+  white-space: pre-wrap;
+}
+.estimate {
+  background: var(--soft);
+  padding: 14px 16px;
+  border-radius: 10px;
+}
+.estimate p {
+  margin: 5px 0;
+  font-size: 13px;
+}
+@media (max-width: 390px) {
+  .valueButton,
+  .answers summary {
+    font-size: 12px;
+  }
 }
 .answer {
   width: 100%;

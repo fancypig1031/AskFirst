@@ -10,15 +10,9 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
-import { limits, translator, type Lang, type Question } from './engine'
-import {
-  conflictQuestion,
-  intentMap,
-  rank,
-  questionThreshold,
-  type Decision,
-  type Suggestion,
-} from './intent'
+import { translator, type Lang, type Question } from './engine'
+import { conflictQuestion, intentMap, type Decision, type Suggestion } from './intent'
+import { type Plan, type Estimate } from './planner'
 import type { Session } from './session'
 
 type Props = { s: Session; lang: Lang }
@@ -53,26 +47,49 @@ export function IntentSummary({
   )
 }
 
-export function WhyQuestion({ s, lang, q }: Props & { q: Question }) {
+export function EstimateDetails({
+  q,
+  estimate: e,
+  lang,
+}: {
+  q: Question
+  estimate: Estimate
+  lang: Lang
+}) {
   const t = translator(lang)
-  const ordered = rank(s, s.analysis.questions)
-  const alternative = ordered[1]
-  const explanation = conflictQuestion(q)
-    ? t(
-        'Conflicts take priority because choosing one requirement can change the entire task.',
-        '两项要求可能无法同时满足，优先确认可避免按错误前提继续。',
-      )
-    : !alternative
-      ? t('This is the only remaining question above the threshold.', '这是唯一达到提问门槛的未答问题。')
-      : q.impact * q.gain === alternative.impact * alternative.gain
-        ? t(
-            'Several questions tied. The planner’s order broke the tie.',
-            '多个问题的优先级相同，按分析时的顺序选择。',
-          )
-        : t(
-            'This has the highest priority among unanswered questions.',
-            '这个问题在未回答的问题中优先级最高。',
-          )
+  return (
+    <>
+      <b>
+        {t('Estimated value', '预估价值')} {e.value} · {t('Threshold', '提问门槛')} {e.threshold}
+      </b>
+      <p>
+        {t('Information gain', '信息增益')} {q.gain} × {t('Impact', '任务影响')} {q.impact} ×{' '}
+        {t('Ease', '可回答性')} {e.ease} − {t('Effort', '作答成本')} {e.effort} −{' '}
+        {t('Overlap', '重复扣分')} {e.redundancy}
+      </p>
+      <small>
+        {q.source === 'model' ? t('Model estimate', '模型估计') : t('Rule estimate', '规则估计')} ·{' '}
+        {t(
+          'The threshold rises with each turn, confirmed choices and recent skips.',
+          '门槛随轮次、已确认的选择和上轮跳过而提高。',
+        )}
+      </small>
+    </>
+  )
+}
+export function WhyQuestion({
+  recommendation,
+  lang,
+  q,
+}: {
+  recommendation: Plan
+  lang: Lang
+  q: Question
+}) {
+  const t = translator(lang)
+  const { candidates, extra } = recommendation
+  const [best, alternative] = candidates
+  if (!best) return null
   return (
     <details className="why">
       <summary>
@@ -80,19 +97,21 @@ export function WhyQuestion({ s, lang, q }: Props & { q: Question }) {
         {t('Why this question?', '为什么先问这个？')}
       </summary>
       <div>
-        <b>
-          {t('Information gain', '信息增益')} {q.gain}/5 × {t('Impact', '任务影响')} {q.impact}/5
-        </b>
-        <p>{explanation}</p>
-        <small>
-          {q.source === 'model' ? t('Model estimate', '模型估计') : t('Rule estimate', '规则估计')} ·{' '}
-          {t('Priority', '优先级')} {Number((q.gain * q.impact).toFixed(2))}/25 ·{' '}
-          {t('Threshold', '提问门槛')} {questionThreshold}
-        </small>
+        <EstimateDetails q={q} estimate={best.estimate} lang={lang} />
+        <p>
+          {conflictQuestion(q)
+            ? t('Conflicts take priority over the score.', '这项冲突优先于价值评分。')
+            : extra
+              ? t(
+                  'You chose one more question after the automatic stop.',
+                  '自动停止后，你选择了再问一个。',
+                )
+              : t('This is the highest-value remaining question.', '这是剩余问题中预估价值最高的一项。')}
+        </p>
         {alternative && (
           <p>
-            {t('Next candidate', '另一候选问题')} · {alternative.text} (
-            {Number((alternative.impact * alternative.gain).toFixed(2))}/25)
+            {t('Next candidate', '另一候选问题')} · {alternative.question.text} (
+            {alternative.estimate.value})
           </p>
         )}
       </div>
@@ -100,10 +119,21 @@ export function WhyQuestion({ s, lang, q }: Props & { q: Question }) {
   )
 }
 
-export function StopReason({ s, lang }: Props) {
+export function StopReason({ s, lang, recommendation }: Props & { recommendation: Plan }) {
   const t = translator(lang)
   const open = intentMap(s, s.analysis).conflicts
-  const more = rank(s, s.analysis.questions).length
+  const { reason, candidates } = recommendation
+  const best = candidates[0]?.estimate
+  const reasons = {
+    limit: t('Question limit reached for this mode.', '已达到本模式的提问上限。'),
+    ask: t('You finished the interview early.', '你选择了提前结束澄清。'),
+    sufficient: t('No new questions remain.', '没有新的待问问题。'),
+    skips: t('Paused after two skips in a row.', '连续跳过两次，已暂停提问。'),
+    lowValue: t(
+      'Best remaining value ' + best?.value + ' is below the threshold of ' + best?.threshold + '.',
+      '剩余问题的最高预估价值为 ' + best?.value + '，低于当前门槛 ' + best?.threshold + '。',
+    ),
+  }
   return (
     <div className="done">
       {open.length ? <TriangleAlert /> : <Check />}
@@ -113,17 +143,12 @@ export function StopReason({ s, lang }: Props) {
           : t('Your prompt is ready', '提示词已生成')}
       </h2>
       <p>
-        {s.answers.length >= limits[s.mode]
-          ? t('Question limit reached for this mode.', '已达到本模式的提问上限。')
-          : more
-            ? t('You finished the interview early.', '你选择了提前结束澄清。')
-            : t(
-                'No further question meets the priority threshold.',
-                '没有其他未答问题达到提问门槛。',
-              )}{' '}
+        {s.extraQuestion
+          ? t('You finished the interview early.', '你选择了提前结束澄清。')
+          : reasons[reason]}{' '}
         {open.length
           ? t('Use the intent map to resolve outstanding conflicts.', '可在需求意图中处理剩余冲突。')
-          : t('You can still review assumptions in the intent map.', '仍可通过需求意图查看和调整假设。')}
+          : null}
       </p>
     </div>
   )

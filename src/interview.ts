@@ -7,6 +7,7 @@ import {
   type ResponseInput,
   type Target,
 } from './engine.ts'
+import { plan } from './planner.ts'
 import type { Session } from './session.ts'
 
 export function responseInput(answer?: Answer): ResponseInput {
@@ -45,6 +46,7 @@ export type Correction = { index: number; input: ResponseInput }
 export type Workspace = {
   id: string
   version: number
+  questionId?: string
   raw: string
   mode: Mode
   target: Target
@@ -63,6 +65,20 @@ export function recover(history: Session[]): Partial<Workspace> {
     if (!session) return {}
     if (session.versions.length !== state.version) return { id: state.id }
     if (state.correction && !session.answers[state.correction.index]) state.correction = null
+    if (state.input?.custom || state.input?.selected.length) {
+      const result = plan(session, session.analysis.questions)
+      const next = result.next ?? (session.extraQuestion === result.extra?.id ? result.extra : undefined)
+      // Older tabs never bound the draft response to a question. Reconstruct its former ordering.
+      const prior =
+        state.questionId ??
+        result.candidates
+          .map((c) => c.question)
+          .sort(
+            (a, b) =>
+              Number(!!b.conflict) - Number(!!a.conflict) || b.gain * b.impact - a.gain * a.impact,
+          )[0]?.id
+      if (!next || prior !== next.id) state.input = responseInput()
+    }
     return state
   } catch {
     return {}

@@ -3,14 +3,14 @@ import {
   integrate,
   intentMap,
   localSuggestions,
-  rank,
   type Decision,
   type Attribute,
   type Suggestion,
 } from './intent.ts'
+import { plan, type Estimate } from './planner.ts'
 export type Lang = 'en' | 'zh'
 export type Mode = 'quick' | 'standard' | 'deep'
-export const limits = { quick: 1, standard: 3, deep: 6 }
+export { limits } from './planner.ts'
 export const targets = ['Universal', 'GPT', 'Claude', 'Gemini', 'Llama'] as const
 export type Target = (typeof targets)[number]
 export type Question = {
@@ -20,12 +20,13 @@ export type Question = {
   kind: 'single' | 'multi' | 'text'
   options: string[]
   gain: number
+  answerability?: number
   conflict?: boolean
   source?: 'model' | 'rule'
   impact: number
 }
 export type ResponseInput = { selected: string[]; custom: string }
-export type Answer = { question: Question; value: string; input?: ResponseInput }
+export type Answer = { question: Question; value: string; input?: ResponseInput; estimate?: Estimate }
 export type Brief = {
   raw: string
   answers: Answer[]
@@ -51,8 +52,7 @@ export function detectLanguage(raw: string, fallback: Lang): Lang {
 }
 
 export function nextQuestion(brief: Brief, questions: Question[]) {
-  if (brief.answers.length >= limits[brief.mode]) return
-  return rank(brief, questions)[0]
+  return plan(brief, questions).next
 }
 
 export function renderPrompt(brief: Brief, analysis: Analysis, target: Target) {
@@ -188,6 +188,19 @@ export function offline(brief: Brief): Analysis {
       ).split('|'),
       5,
       4,
+    )
+  if (
+    data &&
+    has(/public sources|公开资料|公开数据/i) &&
+    !has(/\b(?:19|20)\d{2}\b|latest|recent|最近|最新|过去|去年|今年/i)
+  )
+    ask(
+      'period',
+      t('Which period should the sources cover?', '公开资料应覆盖哪个时间段？'),
+      t('A shared time window makes the comparisons meaningful.', '统一时间范围能让数据具有可比性。'),
+      t('Latest available|Past year|Past five years', '最新可用数据|过去一年|过去五年').split('|'),
+      5,
+      5,
     )
   if (
     plan &&

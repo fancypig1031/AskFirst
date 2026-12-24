@@ -68,6 +68,15 @@ test('temporary work never attaches to deleted or changed versions', () => {
     assert.ok(remember(state))
     assert.deepEqual(recover([session]), state)
     assert.deepEqual(recover([]), {})
+    const current = { ...session, ...original, analysis: offline(original) }
+    const pending = { ...state, input: { selected: [], custom: 'Unsent text' } }
+    remember({ ...pending, questionId: 'different' })
+    assert.deepEqual(recover([current]).input, responseInput())
+    remember({ ...pending, questionId: pick(current).id })
+    assert.deepEqual(recover([current]).input, pending.input)
+    remember(pending)
+    assert.deepEqual(recover([current]).input, pending.input)
+    remember(state)
     assert.deepEqual(recover([{ ...session, versions: [{}, {}] }]), { id: 'first' })
     entries.set('askfirst:workspace', 'bad json')
     assert.deepEqual(recover([session]), {})

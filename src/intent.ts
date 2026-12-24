@@ -1,5 +1,6 @@
 import type { Analysis, Brief, Lang, Question } from './engine.ts'
 
+import { keyOf, conflictQuestion, resolved, topic } from './planner.ts'
 export type Attribute = { id: string; label: string; value: string }
 export type Suggestion = {
   id: string
@@ -12,13 +13,17 @@ export type Suggestion = {
 export type Decision = Suggestion & { choice: string | null }
 export type Fact = { label: string; value: string; source: 'request' | 'answer' | 'decision' }
 
-export const keyOf = (s: string) => s.toLowerCase().replace(/[\p{P}\p{Z}\s]/gu, '')
+export { keyOf, conflictQuestion, resolved, rank } from './planner.ts'
 const translate = (lang: Lang) => (en: string, zh: string) => (lang === 'zh' ? zh : en)
+
+export function superseded(b: Brief, q: Question) {
+  return b.decisions?.some((d) => d.choice && keyOf(d.id) === keyOf(q.id))
+}
 
 export function clarifications(b: Brief) {
   return [
     ...b.answers
-      .filter((a) => !b.decisions?.some((d) => d.choice && keyOf(d.id) === keyOf(a.question.id)))
+      .filter((a) => !superseded(b, a.question))
       .map((a) => ({ id: a.question.id, question: a.question.text, answer: a.value || null })),
     ...(b.decisions ?? [])
       .filter((d) => d.choice)
@@ -167,38 +172,6 @@ export function parseSuggestions(raw: unknown): Suggestion[] {
   })
 }
 
-export function conflictQuestion(q: Question) {
-  return (
-    !!q.conflict ||
-    /^(?:lengthConflict|conflict(?:English only|仅用英文|No dependencies|零依赖|One sentence|一句话))$/i.test(
-      q.id,
-    )
-  )
-}
-
-export function resolved(b: Brief, q: Question) {
-  return (
-    !!b.answers.some((a) => a.value && keyOf(a.question.id) === keyOf(q.id)) ||
-    !!b.decisions?.some((d) => d.choice && keyOf(d.id) === keyOf(q.id))
-  )
-}
-
-export const questionThreshold = 6
-export function rank(b: Brief, questions: Question[]) {
-  const used = new Set(b.answers.flatMap((a) => [keyOf(a.question.id), keyOf(a.question.text)]))
-  const open = questions.filter(
-    (q) =>
-      !resolved(b, q) &&
-      !used.has(keyOf(q.id)) &&
-      (conflictQuestion(q) || !used.has(keyOf(q.text))) &&
-      (conflictQuestion(q) || q.impact * q.gain >= questionThreshold),
-  )
-  return open.sort(
-    (a, b) =>
-      Number(conflictQuestion(b)) - Number(conflictQuestion(a)) || b.impact * b.gain - a.impact * a.gain,
-  )
-}
-
 export function parseAttributes(raw: unknown): Attribute[] {
   if (!Array.isArray(raw)) return []
   return raw.slice(0, 10).flatMap((x) => {
@@ -260,7 +233,7 @@ export function integrate(b: Brief, a: Analysis): Analysis {
     .filter((x) => !x.value && conflictQuestion(x.question))
     .map((x) => x.question)
   for (const q of [...skipped, ...a.questions]) {
-    if (!q.conflict && fields.some((f) => keyOf(f.id) === keyOf(q.id))) continue
+    if (!q.conflict && fields.some((f) => topic(f.id) === topic(q.id))) continue
     if (
       questions.some(
         (p) =>

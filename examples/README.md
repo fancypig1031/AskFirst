@@ -12,6 +12,18 @@ Choose Offline mode, Standard and GPT. Paste the following request.
 
 The third question follows from the sign-up goal. Repeat with **Explain a topic** to get a tone question instead. Open **Compare** to see what changed. Switch the destination to Claude to copy XML sections.
 
+## Try the adaptive stop
+
+Choose Offline mode and Standard. Paste this request.
+
+> Write a formal email for users to promote tea. Include tax.
+
+The remaining catch-all question scores 2.8 against a threshold of 8. AskFirst stops with a usable draft. Choose **Ask one more** to supply a detail anyway. On a new coding example, skip two questions in a row to try the pause after consecutive skips.
+
+## Check one answer
+
+In the writing example, open **Question value** and select the last answer. Expand **Preview both prompts** and check that only the second input includes “Start a free trial”. The other answers remain in both. If you connect a model and choose **Test answer**, inspect whether the call to action became more specific. The test sends three requests and may incur charges.
+
 ## Resolve a conflict in Chinese
 
 Choose Quick and enter the following request.

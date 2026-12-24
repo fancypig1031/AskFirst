@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import {
   Menu,
   Settings2,
@@ -47,10 +47,22 @@ import { Home, Settings, Ask, Modal, examples, TargetSelect } from './ui'
 import { IntentSummary, IntentPanel, StopReason, WhyQuestion } from './IntentPanel'
 import type { Decision } from './intent'
 import { Compare, Review } from './Review'
+import { plan } from './planner'
+import { ValuePanel } from './ValuePanel'
+import { buildProbe, canProbe } from './impact'
 import '@fontsource-variable/inter'
 import './style.css'
 
-type Panel = 'intent' | 'history' | 'examples' | 'help' | 'settings' | 'compare' | 'evaluate' | 'delete'
+type Panel =
+  | 'value'
+  | 'intent'
+  | 'history'
+  | 'examples'
+  | 'help'
+  | 'settings'
+  | 'compare'
+  | 'evaluate'
+  | 'delete'
 function App() {
   const [lang, language] = useState<Lang>(() =>
     read('lang', navigator.language.startsWith('zh') ? 'zh' : 'en'),
@@ -75,7 +87,8 @@ function App() {
   const [editing, edit] = useState<string | null>(resume.editing ?? null)
   const [pair, choosePair] = useState<Pair>([0, 1])
   const [step, progress] = useState<EvaluationStep>(1)
-  const [returnToReview, setReturnToReview] = useState(false)
+  const [returnToReview, setReturnToReview] = useState<'value' | 'evaluate' | null>(null)
+  const [valueIndex, pickValue] = useState(0)
   const [copied, copy] = useState(false)
   const [error, warn] = useState('')
   const [full, storageError] = useState(false)
@@ -83,17 +96,23 @@ function App() {
   const t = translator(lang)
   const s = history.find((item) => item.id === id)
   const current = s?.versions.at(-1)
-  const next = s && nextQuestion(s, s.analysis.questions)
+  const recommendation = useMemo(() => s && plan(s, s.analysis.questions), [s])
+  const next =
+    recommendation?.next ??
+    (s?.extraQuestion === recommendation?.extra?.id ? recommendation?.extra : undefined)
   const previous = correction ? s?.answers[correction.index] : undefined
   const q = previous?.question ?? (s?.finished ? undefined : next)
   const version = s?.versions.length ?? 0
   useEffect(() => {
-    tabFailed(!remember({ id, version, raw, mode, target, editing, input, correction }))
-  }, [id, version, raw, mode, target, editing, input, correction])
+    tabFailed(
+      !remember({ id, version, raw, mode, target, editing, input, correction, questionId: next?.id }),
+    )
+  }, [id, version, raw, mode, target, editing, input, correction, next?.id])
   const online = config.provider !== 'offline'
   const model = online ? config.model : t('Offline mode', '离线模式')
   const busy = !!pending
   const title = {
+    value: t('Question value', '问题价值'),
     intent: t('Intent map', '需求意图'),
     settings: t('Model settings', '模型设置'),
     history: t('History', '历史记录'),
@@ -136,7 +155,7 @@ function App() {
   }
   function close() {
     if (pending === 'evaluation' || panel === 'intent') stop()
-    setReturnToReview(false)
+    setReturnToReview(null)
     open(null)
     warn('')
     search('')
@@ -207,6 +226,7 @@ function App() {
         : s && q
           ? answerAt(s, correction?.index ?? s.answers.length, {
               question: q,
+              estimate: previous ? previous.estimate : recommendation?.candidates[0]?.estimate,
               value: responseText(form, s.lang),
               input: form,
             })
@@ -251,23 +271,29 @@ function App() {
     choosePair(selected)
     modal('evaluate')
   }
-  function run() {
+  function run(index?: number) {
     if (!s) return
     if (!online || (config.provider === 'openai' && !config.key)) {
-      setReturnToReview(true)
+      setReturnToReview(index === undefined ? 'evaluate' : 'value')
       modal('settings')
       if (online) warn(t('Re-enter your API key after reloading.', '刷新后请重新输入 API 密钥。'))
       return
     }
-    const first = promptAt(s, pair[0])
-    const second = promptAt(s, pair[1])
+    const probe = index === undefined ? null : buildProbe(s, index)
+    const first = probe?.baseline ?? promptAt(s, pair[0])
+    const second = probe?.full ?? promptAt(s, pair[1])
     if (first === second) return
     void request('evaluation', async (signal) => {
       const result = await evaluate(config, s, second, signal, lang, {
         baseline: first,
         onStep: progress,
       })
-      return () => save(recordReport(s, pair, result))
+      return () =>
+        save(
+          index === undefined
+            ? recordReport(s, pair, result)
+            : { ...s, impacts: { ...s.impacts, [index]: { created: Date.now(), result } } },
+        )
     })
   }
   async function clipboard(text: string) {
@@ -442,7 +468,7 @@ function App() {
             </footer>
           </>
         )}
-        {s && current && (
+        {s && current && recommendation && (
           <div className="workspace">
             <button
               className="back"
@@ -460,30 +486,45 @@ function App() {
               <section>
                 <IntentSummary s={s} lang={lang} disabled={blocked} open={() => modal('intent')} />
                 {!!s.answers.length && !correction && (
-                  <details className="brief answers">
-                    <summary>
-                      <ChevronRight />
-                      {t('Review answers', '查看与修改回答')} ({s.answers.length})
-                    </summary>
-                    {s.answers.map(({ question, value }, i) => (
+                  <div className="brief answerTools">
+                    {s.answers.some((_, i) => canProbe(s, i)) && (
                       <button
-                        className="answer"
-                        key={i}
+                        className="valueButton"
                         disabled={blocked}
-                        aria-label={t('Edit answer ', '修改回答 ') + (i + 1)}
                         onClick={() => {
-                          revise({ index: i, input: responseInput(s.answers[i]) })
-                          warn('')
+                          pickValue(s.answers.findIndex((_, i) => canProbe(s, i)))
+                          modal('value')
                         }}
                       >
-                        <span>
-                          {question.text}
-                          <small>{value || t('Skipped', '已跳过')}</small>
-                        </span>
-                        <Pencil />
+                        <FlaskConical />
+                        {t('Question value', '问题价值')}
                       </button>
-                    ))}
-                  </details>
+                    )}
+                    <details className="answers">
+                      <summary>
+                        <ChevronRight />
+                        {t('Review answers', '查看与修改回答')} ({s.answers.length})
+                      </summary>
+                      {s.answers.map(({ question, value }, i) => (
+                        <button
+                          className="answer"
+                          key={i}
+                          disabled={blocked}
+                          aria-label={t('Edit answer ', '修改回答 ') + (i + 1)}
+                          onClick={() => {
+                            revise({ index: i, input: responseInput(s.answers[i]) })
+                            warn('')
+                          }}
+                        >
+                          <span>
+                            {question.text}
+                            <small>{value || t('Skipped', '已跳过')}</small>
+                          </span>
+                          <Pencil />
+                        </button>
+                      ))}
+                    </details>
+                  </div>
                 )}
                 {q ? (
                   <>
@@ -506,7 +547,7 @@ function App() {
                         revise(null)
                         warn('')
                       }}
-                      explanation={!correction && <WhyQuestion {...{ s, lang, q }} />}
+                      explanation={!correction && <WhyQuestion {...{ recommendation, lang, q }} />}
                       submit={refine}
                     />
                     {pending === 'analysis' ? (
@@ -529,7 +570,19 @@ function App() {
                   </>
                 ) : (
                   <div>
-                    <StopReason {...{ s, lang }} />
+                    <StopReason {...{ s, lang, recommendation }} />
+                    {!next && recommendation?.extra && (
+                      <button
+                        className="outline resume"
+                        disabled={blocked}
+                        onClick={() =>
+                          save({ ...s, finished: false, extraQuestion: recommendation.extra?.id })
+                        }
+                      >
+                        {t('Ask one more', '再问一个')}
+                        <ArrowUpRight />
+                      </button>
+                    )}
                     {next && (
                       <button
                         className="outline resume"
@@ -623,7 +676,7 @@ function App() {
           key={panel}
           title={title[panel]}
           close={close}
-          wide={panel === 'compare' || panel === 'evaluate'}
+          wide={panel === 'value' || panel === 'compare' || panel === 'evaluate'}
         >
           {alert}
           {panel === 'intent' && s && (
@@ -637,7 +690,7 @@ function App() {
                 configure(c)
                 persist('config', { ...c, key: '' })
                 close()
-                if (returnToReview) showReview(pair)
+                if (returnToReview) modal(returnToReview)
               }}
             />
           )}
@@ -751,7 +804,19 @@ function App() {
               }}
             />
           )}
-          {panel === 'evaluate' && full && (
+          {panel === 'value' && s && (
+            <ValuePanel
+              {...{ s, lang, busy, stop, step }}
+              model={online ? model : ''}
+              index={valueIndex}
+              pick={(i) => {
+                pickValue(i)
+                warn('')
+              }}
+              run={() => run(valueIndex)}
+            />
+          )}
+          {(panel === 'evaluate' || panel === 'value') && full && (
             <div className="notice" role="alert">
               {t(
                 'Browser storage unavailable. Export new results before reloading.',
@@ -762,7 +827,8 @@ function App() {
           {panel === 'evaluate' && s && (
             <Review
               key={s.reports?.[0]?.snapshot?.created ?? 0}
-              {...{ s, lang, busy, run, stop, step, pair }}
+              {...{ s, lang, busy, stop, step, pair }}
+              run={() => run()}
               change={(p) => {
                 choosePair(p)
                 warn('')

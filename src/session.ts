@@ -10,6 +10,8 @@ export type Session = Brief & {
   versions: Version[]
   reports?: Report[]
   finished: boolean
+  extraQuestion?: string
+  impacts?: Record<number, { created: number; result: Evaluation }>
   cost?: {
     answered: number
     skipped: number

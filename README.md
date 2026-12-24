@@ -53,12 +53,26 @@ Try **Quick** with “Build a fully offline web app with real-time cloud sync.�
 ## How clarification works
 
 1. Extract the task category, goal and constraints. The model considers missing details, implied requirements and contradictions using the original request and all prior answers.
-2. Prioritize unresolved conflicts, then rank questions by estimated information gain × task impact, each scored from 1 to 5. Ordinary questions need a product of at least 6. Ties follow planner order. Previously answered, skipped or confirmed fields are filtered out. **Why this question?** shows the rationale, source, priority and next candidate when available. Scores are heuristic estimates.
+2. Prioritize unresolved conflicts. Filter answered, skipped or confirmed fields, including common field aliases, and suppress near-duplicate questions. **Why this question?** shows the estimated value, its components, the threshold and the next candidate. Ties follow planner order.
 3. Show one question at a time. Answer with one choice, several choices or free text. Skip unknowns. Each round generates a complete draft and reconsiders the remaining questions.
-4. Stop when there are no qualifying questions, when the user finishes early, or after **Quick** (1), **Standard** (3) or **Deep** (6) questions. The model may still paraphrase a previous question under a new ID.
+4. Stop when no question clears the threshold, after two consecutive skips, or when you finish early. A new conflict overrides the score and skip rules. **Ask one more** offers the top remaining question after a soft stop. The hard limits are **Quick** (1), **Standard** (3) and **Deep** (6), including skips. Review unresolved conflicts in the intent map at any time.
 5. Copy, edit or compare the draft against the original or any two saved versions. Restoring an older text creates a new version. Later answers create a fresh draft from the interview.
 
 Local rules cover common incompatible length, language, dependency, detail and connectivity requirements. A connected model may also flag semantic conflicts with two supporting quotes. Evidence matching checks that quotes occur in the input. It cannot prove their interpretation or rule out missed conflicts. Older sessions without structured metadata gain the new analysis on the next refinement.
+
+### How the planner decides
+
+The score is a heuristic, not a calibrated prediction of quality. It is computed locally after every analysis, without extra requests.
+
+```text
+value = max(0, information gain × task impact × ease − effort − overlap penalty)
+threshold = mode base + turns + recent skip penalty + confirmed choice adjustment
+```
+
+- Gain and impact range from 1 to 5. Optional model answerability (1–5) is divided by 5. Otherwise ease defaults to 1 for single choice, 0.9 for multiple choice and 0.8 for free text. Effort costs are 1, 1.5 and 2 respectively.
+- Overlap costs up to 8 points based on the largest Dice similarity to earlier questions, using English content words or adjacent Chinese character pairs. Similarity of 0.85 or above suppresses an ordinary candidate. Paraphrases may still get through and related questions can look alike.
+- Quick, Standard and Deep start at 13, 8 and 4. Each turn adds 1, the most recent skip adds 2 for the next turn, and each confirmed intent choice adds 0.5 up to 2. A score equal to the threshold qualifies.
+- Try **Analyze the market** offline in Standard mode. Choose **Public sources** to get a question about the time window. Including a year in the request removes that follow-up.
 
 ## Revise and resume
 
@@ -67,6 +81,14 @@ Local rules cover common incompatible length, language, dependency, detail and c
 - Reload the same tab to recover the current request, selected options, unsubmitted text and unsaved prompt edits. This temporary workspace uses session storage. Reloading makes no model calls and never restores an API key. Opening another session replaces the temporary workspace. Shared devices and browser session restore may expose unfinished work.
 
 See [worked examples](examples/README.md) for English and Chinese inputs.
+
+## Test the value of a question
+
+After answering, open **Question value** and select a question. The saved estimate describes the decision at the time it was asked. Earlier sessions may have no estimate. Skipped questions have no answer to test.
+
+**Test answer** makes three requests to the configured model and can incur charges. Preview the inputs first. Both use the same template with the original request and current clarifications. The first omits the selected question and answer. The second includes them. Generated instructions, target formatting and manual edits are excluded to avoid carrying the answer into the baseline. The judge sees the full intent and both anonymous outputs in random order. Positive changes favor keeping the answer.
+
+This measures a single comparison under the current context. Other answers may indirectly reveal the omitted detail, and sampling or grading may vary. Review both outputs alongside the scores. Each question keeps its latest successful result locally until an answer or intent update changes the interview. Opening the panel or browsing a saved result is free of model requests.
 
 ## Evaluate actual outputs
 
@@ -104,7 +126,9 @@ For an opt-in end-to-end check against a real model, set `MODEL_BASE_URL`, `MODE
 | File | Responsibility |
 | --- | --- |
 | `src/engine.ts` | Local question generation and target formatting |
-| `src/intent.ts`, `src/IntentPanel.tsx` | Evidence, decision management, conflicts, ranking and clarification explanations |
+| `src/intent.ts`, `src/IntentPanel.tsx` | Evidence, decision management, conflicts and clarification explanations |
+| `src/planner.ts` | Question scoring, duplicate handling and adaptive stops |
+| `src/impact.ts`, `src/ValuePanel.tsx` | Controlled per-answer comparisons and question value |
 | `src/models.ts` | Chat transport, planner response validation and blind evaluation |
 | `src/reports.ts` | Saved runs, version selection, score differences and Markdown export |
 | `src/session.ts`, `src/interview.ts` | Version history, answer revisions, interaction costs and browser storage |
