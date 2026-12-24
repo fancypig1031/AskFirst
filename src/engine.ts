@@ -12,7 +12,8 @@ export type Question = {
   gain: number
   impact: number
 }
-export type Answer = { question: Question; value: string }
+export type ResponseInput = { selected: string[]; custom: string }
+export type Answer = { question: Question; value: string; input?: ResponseInput }
 export type Brief = {
   raw: string
   answers: Answer[]

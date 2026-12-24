@@ -8,9 +8,31 @@ export type Session = Brief & {
   analysis: Analysis
   versions: Version[]
   finished: boolean
+  cost?: { answered: number; skipped: number; characters: number; revisions: number }
   calls: number
   tokens: number | null
   engine: string
+}
+
+// Only committed turns count. Older sessions predate revisions, so each answer represents one turn.
+export function interactionCost(
+  session: Pick<Session, 'answers' | 'cost'>,
+  value?: string,
+  revising = false,
+) {
+  const cost = session.cost ?? {
+    answered: session.answers.filter((a) => a.value).length,
+    skipped: session.answers.filter((a) => !a.value).length,
+    characters: session.answers.reduce((sum, a) => sum + Array.from(a.value).length, 0),
+    revisions: 0,
+  }
+  if (value === undefined) return cost
+  return {
+    answered: cost.answered + Number(!!value),
+    skipped: cost.skipped + Number(!value),
+    characters: cost.characters + Array.from(value).length,
+    revisions: cost.revisions + Number(revising),
+  }
 }
 
 export function append(session: Session, version: Version): Session {

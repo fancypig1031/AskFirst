@@ -615,6 +615,46 @@ details[open] summary {
 details[open] summary svg {
   transform: rotate(90deg);
 }
+.answers {
+  margin-top: -7px;
+}
+.answer {
+  width: 100%;
+  min-height: 48px;
+  justify-content: space-between;
+  text-align: left;
+  padding: 9px 10px;
+  white-space: normal;
+  gap: 14px;
+  line-height: 1.5;
+}
+.answer span {
+  min-width: 0;
+}
+.answer small {
+  display: block;
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+.answer svg {
+  width: 15px;
+  color: var(--muted);
+}
+.notice {
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  border-radius: 9px;
+  background: var(--soft);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.resume {
+  margin-top: 18px;
+}
+.question .row {
+  flex-wrap: wrap;
+}
 .brief p {
   margin: 3px 0 12px;
   white-space: pre-wrap;

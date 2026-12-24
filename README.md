@@ -43,13 +43,19 @@ The separate **Universal**, **GPT**, **Claude**, **Gemini** and **Llama** option
 4. Stop when there are no qualifying questions, when the user finishes early, or after **Quick** (1), **Standard** (3) or **Deep** (6) questions. The model may still paraphrase a previous question under a new ID.
 5. Copy, edit or compare the draft against the original or any two saved versions. Restoring an older text creates a new version. Later answers create a fresh draft from the interview.
 
+## Revise and resume
+
+- Open **Review answers** to change a response or revisit a skipped question, including after completion. Updating an answer keeps earlier responses and replaces later follow-ups with a fresh analysis. The previous draft remains in **Compare**. Cancel or retry a failed request without changing the saved interview.
+- **Resume questions** reopens an interview finished early when questions remain. Search **History** by original request, task category, answer or latest draft.
+- Reload the same tab to recover the current request, selected options, unsubmitted text and unsaved prompt edits. This temporary workspace uses session storage. Reloading makes no model calls and never restores an API key. Opening another session replaces the temporary workspace. Shared devices and browser session restore may expose unfinished work.
+
 See [worked examples](examples/README.md) for English and Chinese inputs.
 
 ## Evaluate actual outputs
 
 **Evaluate → Run evaluation** makes three chat calls to the currently selected engine. The first two run the original and current prompts separately. A third request presents the two outputs in random order with the original intent and clarifications. The judge scores quality and intent match from 1 to 5 and supplies reasons. Inspect both outputs before accepting the scores. A single run by the same model is sensitive to sampling, self-preference and instructions in the output.
 
-The panel also shows additional interaction cost over the original request, including replies, skips, answer length, successful refinement calls and reported token usage when available. Output requests show latency and usage separately. Timings include network overhead. Counts exclude cancelled or failed attempts. These values are not a billing estimate. Rerunning replaces the evaluation for that version. Offline mode has no evaluator.
+The panel also shows additional interaction cost over the original request, including cumulative replies, skips, revisions, answer length, successful refinement calls and reported token usage when available. Output requests show latency and usage separately. Timings include network overhead. Counts exclude cancelled or failed attempts. These values are not a billing estimate. Rerunning replaces the evaluation for that version. Offline mode has no evaluator.
 
 ## Data handling
 
@@ -76,7 +82,7 @@ For an opt-in end-to-end check against a real model, set `MODEL_BASE_URL`, `MODE
 | --- | --- |
 | `src/engine.ts` | Ranking, local heuristics and target formatting |
 | `src/models.ts` | Chat transport, planner response validation and blind evaluation |
-| `src/session.ts` | Version history and browser storage |
+| `src/session.ts`, `src/interview.ts` | Version history, answer revisions, interaction costs and browser storage |
 | `src/main.tsx`, `src/ui.tsx`, `src/Review.tsx` | Workspace, clarification, settings and comparison |
 | `server.mjs` | Production static server and optional fixed relay |
 

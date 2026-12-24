@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { diffWordsWithSpace } from 'diff'
 import { ArrowRight, LoaderCircle } from 'lucide-react'
 import { translator, type Lang } from './engine'
-import type { Session, Version } from './session'
+import { interactionCost, type Session, type Version } from './session'
 
 export function Compare({
   s,
@@ -92,15 +92,20 @@ export function Review({
   const t = translator(lang)
   const latest = s.versions.at(-1)!
   const result = latest.evaluation
-  const answered = s.answers.filter((a) => a.value)
+  const cost = interactionCost(s)
   return (
     <>
       <div className="metrics">
         <b>{t('Interaction cost vs. original', '相比原始需求的交互成本')}</b>
         <p>
-          {answered.length} {t('answered', '次回答')} · {s.answers.length - answered.length}{' '}
-          {t('skipped', '次跳过')} · {answered.reduce((sum, a) => sum + a.value.length, 0)}{' '}
-          {t('answer characters', '个回答字符')}
+          {cost.answered} {t('answered', '次回答')} · {cost.skipped} {t('skipped', '次跳过')} ·{' '}
+          {cost.characters} {t('answer characters', '个回答字符')}
+          {cost.revisions > 0 && (
+            <>
+              <br />
+              {t('Revisions included', '其中改答次数')} · {cost.revisions}
+            </>
+          )}
         </p>
         <p>
           {s.calls} {t('refinement calls', '次优化调用')}{' '}

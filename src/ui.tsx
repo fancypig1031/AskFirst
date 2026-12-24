@@ -16,7 +16,17 @@ import {
   LoaderCircle,
   type LucideIcon,
 } from 'lucide-react'
-import { limits, targets, translator, type Lang, type Mode, type Question, type Target } from './engine'
+import {
+  limits,
+  targets,
+  translator,
+  type Lang,
+  type Mode,
+  type Question,
+  type ResponseInput,
+  type Target,
+} from './engine'
+import { responseText } from './interview'
 import { checkConnection, endpoint, presets, type Config } from './models'
 
 export function Sketch() {
@@ -332,21 +342,39 @@ export function Ask({
   mode,
   submit,
   busy,
+  input,
+  change,
+  previous,
+  cancel,
+  answerLang,
 }: {
   lang: Lang
+  answerLang: Lang
   q: Question
   count: number
   mode: Mode
-  submit: (value: string) => void
+  submit: (skip?: boolean) => void
   busy: boolean
+  input: ResponseInput
+  change: (input: ResponseInput) => void
+  previous?: string
+  cancel: () => void
 }) {
-  const [selected, set] = useState<string[]>([])
-  const [custom, write] = useState('')
+  const { selected, custom } = input
   const t = translator(lang)
   const multi = q.kind === 'multi'
-  const value = [...selected, custom.trim()].filter(Boolean).join(lang === 'zh' ? '、' : ', ')
+  const value = responseText(input, answerLang)
+  const revising = previous !== undefined
   return (
     <div className="question">
+      {revising && (
+        <div className="notice">
+          {t(
+            'Changing this answer recalculates the following questions. Previous drafts stay in Compare.',
+            '改答后将重新判断后续问题，旧草稿仍可在版本对比中查看。',
+          )}
+        </div>
+      )}
       <small>
         {t('Question', '问题')} {count + 1} / {limits[mode]} ·{' '}
         {multi
@@ -366,11 +394,14 @@ export function Ask({
               name="answer"
               checked={selected.includes(option)}
               onChange={(e) => {
-                if (!multi) {
-                  set([option])
-                  write('')
-                } else
-                  set(e.target.checked ? [...selected, option] : selected.filter((o) => o !== option))
+                if (!multi) change({ selected: [option], custom: '' })
+                else
+                  change({
+                    selected: e.target.checked
+                      ? [...selected, option]
+                      : selected.filter((o) => o !== option),
+                    custom,
+                  })
               }}
             />
             {option}
@@ -386,16 +417,24 @@ export function Ask({
         }
         value={custom}
         onChange={(e) => {
-          write(e.target.value)
-          if (!multi) set([])
+          change({ custom: e.target.value, selected: multi ? selected : [] })
         }}
       />
       <div className="row between">
-        <button disabled={busy} onClick={() => submit('')}>
+        {revising && (
+          <button disabled={busy} onClick={cancel}>
+            {t('Cancel', '取消')}
+          </button>
+        )}
+        <button disabled={busy || previous === ''} onClick={() => submit(true)}>
           {t('Skip', '跳过')}
         </button>
-        <button className="primary" disabled={busy || !value} onClick={() => submit(value)}>
-          {t('Continue', '继续')}
+        <button
+          className="primary"
+          disabled={busy || !value || previous === value}
+          onClick={() => submit()}
+        >
+          {revising ? t('Update answer', '更新回答') : t('Continue', '继续')}
           <ArrowRight />
         </button>
       </div>

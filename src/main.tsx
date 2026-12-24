@@ -41,7 +41,8 @@ import {
   type Target,
 } from './engine'
 import { analyze, evaluate, defaults, type Config } from './models'
-import { append, read, persist, type Session } from './session'
+import { answerAt, recover, remember, responseInput, responseText, type Correction } from './interview'
+import { interactionCost, append, read, persist, type Session } from './session'
 import { Home, Settings, Ask, Modal, examples, TargetSelect } from './ui'
 import { Compare, Review } from './Review'
 import '@fontsource-variable/inter'
@@ -60,12 +61,16 @@ function App() {
   const [deleting, remove] = useState('')
   const [config, configure] = useState<Config>(() => read('config', defaults))
   const [history, store] = useState<Session[]>(() => read('history', []))
-  const [id, select] = useState('')
-  const [raw, write] = useState('')
-  const [mode, setMode] = useState<Mode>('standard')
-  const [target, setTarget] = useState<Target>('Universal')
+  const [resume] = useState(() => recover(history))
+  const [id, select] = useState(resume.id ?? '')
+  const [raw, write] = useState(resume.raw ?? '')
+  const [mode, setMode] = useState<Mode>(resume.mode ?? 'standard')
+  const [target, setTarget] = useState<Target>(resume.target ?? 'Universal')
+  const [input, change] = useState(resume.input ?? responseInput())
+  const [correction, revise] = useState<Correction | null>(resume.correction ?? null)
+  const [tabError, tabFailed] = useState(false)
   const [pending, loading] = useState<'analysis' | 'evaluation' | null>(null)
-  const [editing, edit] = useState<string | null>(null)
+  const [editing, edit] = useState<string | null>(resume.editing ?? null)
   const [copied, copy] = useState(false)
   const [error, warn] = useState('')
   const [full, storageError] = useState(false)
@@ -73,7 +78,13 @@ function App() {
   const t = translator(lang)
   const s = history.find((item) => item.id === id)
   const current = s?.versions.at(-1)
-  const q = s && !s.finished ? nextQuestion(s, s.analysis.questions) : undefined
+  const next = s && nextQuestion(s, s.analysis.questions)
+  const previous = correction ? s?.answers[correction.index] : undefined
+  const q = previous?.question ?? (s?.finished ? undefined : next)
+  const version = s?.versions.length ?? 0
+  useEffect(() => {
+    tabFailed(!remember({ id, version, raw, mode, target, editing, input, correction }))
+  }, [id, version, raw, mode, target, editing, input, correction])
   const online = config.provider !== 'offline'
   const model = online ? config.model : t('Offline mode', '离线模式')
   const busy = !!pending
@@ -101,7 +112,8 @@ function App() {
         e.key.toLowerCase() === 'k' &&
         !panel &&
         !busy &&
-        editing === null
+        editing === null &&
+        !correction
       ) {
         e.preventDefault()
         home()
@@ -131,6 +143,9 @@ function App() {
     stop()
     close()
     select(next)
+    change(responseInput())
+    revise(null)
+    write('')
     show(false)
     edit(null)
     copy(false)
@@ -155,6 +170,11 @@ function App() {
     job: (signal: AbortSignal) => Promise<() => void>,
   ) {
     if (controller.current) return
+    if (config.provider === 'openai' && !config.key) {
+      modal('settings')
+      warn(t('Re-enter your API key after reloading.', '刷新后请重新输入 API 密钥。'))
+      return
+    }
     const ctrl = new AbortController()
     controller.current = ctrl
     loading(kind)
@@ -171,16 +191,16 @@ function App() {
       }
     }
   }
-  function refine(value?: string) {
-    if (!raw.trim() && !s) return
+  function refine(skip = false) {
+    if (s ? !q : !raw.trim()) return
+    const form = skip ? responseInput() : (correction?.input ?? input)
     const brief: Brief =
       s && q
-        ? {
-            raw: s.raw,
-            lang: s.lang,
-            mode: s.mode,
-            answers: [...s.answers, { question: q, value: value ?? '' }],
-          }
+        ? answerAt(s, correction?.index ?? s.answers.length, {
+            question: q,
+            value: responseText(form, s.lang),
+            input: form,
+          })
         : { raw: raw.trim(), lang: detectLanguage(raw, lang), mode, answers: [] }
     const selected = current?.target ?? target
     void request('analysis', async (signal) => {
@@ -195,6 +215,7 @@ function App() {
           updated: Date.now(),
           versions: s?.versions ?? [],
           analysis,
+          cost: s ? interactionCost(s, brief.answers.at(-1)?.value, !!correction) : undefined,
           calls: (s?.calls ?? 0) + Number(online),
           tokens: total,
           engine: online ? model : '',
@@ -204,7 +225,10 @@ function App() {
       )
       return () => {
         save(item)
+        revise(null)
+        change(responseInput())
         write('')
+        document.querySelector('main')?.scrollTo(0, 0)
       }
     })
   }
@@ -234,6 +258,17 @@ function App() {
       )
     }
   }
+  const results =
+    panel === 'history'
+      ? history.filter((item) =>
+          [
+            item.raw,
+            item.analysis.type,
+            ...item.answers.map((a) => a.value),
+            item.versions.at(-1)?.text ?? '',
+          ].some((text) => text.toLowerCase().includes(query.trim().toLowerCase())),
+        )
+      : []
   const alert = error && (
     <div className="error" role="alert">
       {error}
@@ -242,7 +277,7 @@ function App() {
       </button>
     </div>
   )
-  const blocked = busy || editing !== null
+  const blocked = busy || editing !== null || !!correction
   const newLabel = t('New prompt', '新建提示词')
   const toggle = t('Toggle sidebar', '切换侧边栏')
   return (
@@ -343,6 +378,14 @@ function App() {
             {dark ? <Sun /> : <Moon />}
           </button>
         </header>
+        {tabError && (
+          <p role="alert">
+            {t(
+              'This tab cannot save unfinished work for reload.',
+              '当前标签页无法在刷新时恢复未提交的内容。',
+            )}
+          </p>
+        )}
         {full && (
           <p role="alert">
             {t(
@@ -375,7 +418,15 @@ function App() {
         )}
         {s && current && (
           <div className="workspace">
-            <button className="back" disabled={blocked} onClick={() => home(s.raw)}>
+            <button
+              className="back"
+              disabled={blocked}
+              onClick={() => {
+                setTarget(current.target)
+                setMode(s.mode)
+                home(s.raw)
+              }}
+            >
               <ArrowLeft />
               {t('Edit original', '修改原始需求')}
             </button>
@@ -396,18 +447,54 @@ function App() {
                   )}
                   <b>{t('Original', '原始需求')}</b>
                   <p>{s.raw}</p>
-                  {s.answers.map(({ question, value }, i) => (
-                    <div key={i}>
-                      <b>{question.text}</b>
-                      <p>{value || t('Skipped', '跳过')}</p>
-                    </div>
-                  ))}
                 </details>
+                {!!s.answers.length && !correction && (
+                  <details className="brief answers">
+                    <summary>
+                      <ChevronRight />
+                      {t('Review answers', '查看与修改回答')} ({s.answers.length})
+                    </summary>
+                    {s.answers.map(({ question, value }, i) => (
+                      <button
+                        className="answer"
+                        key={i}
+                        disabled={blocked}
+                        aria-label={t('Edit answer ', '修改回答 ') + (i + 1)}
+                        onClick={() => {
+                          revise({ index: i, input: responseInput(s.answers[i]) })
+                          warn('')
+                        }}
+                      >
+                        <span>
+                          {question.text}
+                          <small>{value || t('Skipped', '已跳过')}</small>
+                        </span>
+                        <Pencil />
+                      </button>
+                    ))}
+                  </details>
+                )}
                 {q ? (
                   <>
                     <Ask
                       key={s.id + q.id}
-                      {...{ q, lang, busy: blocked, mode: s.mode, count: s.answers.length }}
+                      {...{
+                        q,
+                        lang,
+                        busy: busy || editing !== null,
+                        mode: s.mode,
+                        count: correction?.index ?? s.answers.length,
+                      }}
+                      answerLang={s.lang}
+                      input={correction?.input ?? input}
+                      change={(nextInput) =>
+                        correction ? revise({ ...correction, input: nextInput }) : change(nextInput)
+                      }
+                      previous={previous?.value}
+                      cancel={() => {
+                        revise(null)
+                        warn('')
+                      }}
                       submit={refine}
                     />
                     {pending === 'analysis' ? (
@@ -416,14 +503,16 @@ function App() {
                         {t('Updating… Cancel', '正在更新… 取消')}
                       </button>
                     ) : (
-                      <button
-                        className="finish"
-                        disabled={blocked}
-                        onClick={() => save({ ...s, finished: true })}
-                      >
-                        {t('Finish with current prompt', '使用当前提示词结束')}
-                        <ArrowUpRight />
-                      </button>
+                      !correction && (
+                        <button
+                          className="finish"
+                          disabled={blocked}
+                          onClick={() => save({ ...s, finished: true })}
+                        >
+                          {t('Finish with current prompt', '使用当前提示词结束')}
+                          <ArrowUpRight />
+                        </button>
+                      )
                     )}
                   </>
                 ) : (
@@ -436,6 +525,16 @@ function App() {
                         '可编辑成品、对比版本，或用模型评测优化前后的输出。',
                       )}
                     </p>
+                    {next && (
+                      <button
+                        className="outline resume"
+                        disabled={blocked}
+                        onClick={() => save({ ...s, finished: false })}
+                      >
+                        {t('Resume questions', '继续澄清')}
+                        <ArrowUpRight />
+                      </button>
+                    )}
                   </div>
                 )}
               </section>
@@ -490,15 +589,15 @@ function App() {
                     </>
                   ) : (
                     <>
-                      <button disabled={busy} onClick={() => modal('compare')}>
+                      <button disabled={blocked} onClick={() => modal('compare')}>
                         <GitCompare />
                         {t('Compare', '对比')}
                       </button>
-                      <button disabled={busy} onClick={() => modal('evaluate')}>
+                      <button disabled={blocked} onClick={() => modal('evaluate')}>
                         <FlaskConical />
                         {t('Evaluate', '评测')}
                       </button>
-                      <button disabled={busy} onClick={() => edit(current.text)}>
+                      <button disabled={blocked} onClick={() => edit(current.text)}>
                         <Pencil />
                         {t('Edit', '编辑')}
                       </button>
@@ -578,38 +677,35 @@ function App() {
               <label className="row">
                 <Search />
                 <input
-                  placeholder={t('Search prompts…', '搜索提示词…')}
+                  placeholder={t('Search prompts and answers…', '搜索提示词与回答…')}
                   value={query}
                   onChange={(e) => search(e.target.value)}
                 />
               </label>
-              {!history.some((item) => item.raw.toLowerCase().includes(query.toLowerCase())) && (
-                <p>{t('No prompts found.', '没有找到提示词。')}</p>
-              )}
-              {history
-                .filter((item) => item.raw.toLowerCase().includes(query.toLowerCase()))
-                .map((item) => (
-                  <div className="row" key={item.id}>
-                    <button className="item" onClick={() => navigate(item.id)}>
-                      <span>
-                        {item.raw.slice(0, 100)}
-                        <small>
-                          {new Date(item.updated).toLocaleString(lang)} · V{item.versions.length}
-                        </small>
-                      </span>
-                    </button>
-                    <button
-                      className="icon"
-                      aria-label={title.delete}
-                      onClick={() => {
-                        remove(item.id)
-                        modal('delete')
-                      }}
-                    >
-                      <Trash2 />
-                    </button>
-                  </div>
-                ))}
+              {!results.length && <p>{t('No prompts found.', '没有找到提示词。')}</p>}
+              {results.map((item) => (
+                <div className="row" key={item.id}>
+                  <button className="item" onClick={() => navigate(item.id)}>
+                    <span>
+                      {item.raw.slice(0, 100)}
+                      <small>
+                        {new Date(item.updated).toLocaleString(lang)} · V{item.versions.length} ·{' '}
+                        {item.finished ? t('Ready', '已完成') : t('In progress', '进行中')}
+                      </small>
+                    </span>
+                  </button>
+                  <button
+                    className="icon"
+                    aria-label={title.delete}
+                    onClick={() => {
+                      remove(item.id)
+                      modal('delete')
+                    }}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
+              ))}
             </>
           )}
           {panel === 'delete' && (
