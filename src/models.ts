@@ -177,11 +177,24 @@ export async function analyze(c: Config, brief: Brief, signal: AbortSignal) {
   return { analysis: parseAnalysis(result.content, brief.lang), tokens: result.tokens }
 }
 
-export async function evaluate(c: Config, brief: Brief, draft: string, signal: AbortSignal, lang: Lang) {
+export type EvaluationStep = 1 | 2 | 3
+export async function evaluate(
+  c: Config,
+  brief: Brief,
+  draft: string,
+  signal: AbortSignal,
+  lang: Lang,
+  options: { baseline?: string; onStep?: (step: EvaluationStep) => void } = {},
+) {
   if (c.provider === 'offline') throw Error(translator(lang)('Connect a model first.', '请先连接模型。'))
   const run = (content: string) => chat(c, [{ role: 'user', content }], signal, lang)
-  const original = await run(brief.raw)
+  options.onStep?.(1)
+  const original = await run(options.baseline ?? brief.raw)
+  signal.throwIfAborted()
+  options.onStep?.(2)
   const optimized = await run(draft)
+  signal.throwIfAborted()
+  options.onStep?.(3)
   const flip = Math.random() < 0.5
   const [A, B] = flip ? [optimized, original] : [original, optimized]
   const judge = await chat(

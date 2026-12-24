@@ -1,6 +1,6 @@
 import { chromium } from 'playwright'
 import assert from 'node:assert/strict'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { app } from '../server.mjs'
 
 await mkdir('output/playwright', { recursive: true })
@@ -182,9 +182,78 @@ try {
   await page.getByText('Your prompt is ready').waitFor()
   assert.match(await page.locator('.draft pre').innerText(), /Test instructions new goal/)
   await click('Evaluate')
-  assert.match(await page.locator('.metrics').innerText(), /2 answered.*0 skipped.*17 answer characters/)
-  assert.match(await page.locator('.metrics').innerText(), /Revisions included · 1/)
+  await page.getByText('Current intent and cost', { exact: true }).click()
+  assert.match(
+    await page.locator('.metrics').last().innerText(),
+    /2 answered.*0 skipped.*17 answer characters/,
+  )
+  assert.match(await page.locator('.metrics').last().innerText(), /Revisions included · 1/)
   assert.equal(await page.getByText('Sample score').count(), 0)
+  const saved = page.locator('.saved select')
+  await saved.selectOption('0')
+  await page.getByText(/This run used earlier answers/).waitFor()
+  if (!(await page.locator('.metrics[open]').count())) await page.locator('.metrics summary').click()
+  assert.match(await page.locator('.metrics').innerText(), /1 answered/)
+  assert.doesNotMatch(await page.locator('.metrics').innerText(), /new goal/)
+  await page.keyboard.press('Escape')
+  await click('Compare')
+  await page.getByLabel('From', { exact: true }).selectOption('2')
+  await click('Evaluate pair')
+  const before = calls.length
+  await click('Run evaluation')
+  await page.getByText('Sample score').first().waitFor()
+  assert.equal(calls.length, before + 3)
+  assert.match(calls[before][0].content, /Test instructions usability/)
+  assert.match(calls[before + 1][0].content, /Test instructions new goal/)
+  assert.equal(JSON.parse(calls[before + 2][1].content).intent.clarifications[0].answer, 'new goal')
+  assert.equal(await saved.locator('option').count(), 2)
+  await snap('evaluation')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await snap('evaluation-mobile')
+  assert.ok(await page.locator('dialog').evaluate((el) => el.scrollWidth <= el.clientWidth))
+  const download = page.waitForEvent('download')
+  await click('Export Markdown')
+  const file = await download
+  assert.match(file.suggestedFilename(), /^AskFirst-v2-v3-/)
+  const report = await readFile(await file.path(), 'utf8')
+  assert.match(report, /Quality and intent scores unchanged/)
+  assert.match(report, /Test instructions usability/)
+  assert.match(report, /Test instructions new goal/)
+  assert.doesNotMatch(report, /secret-example/)
+  await page.getByLabel('From', { exact: true }).selectOption('3')
+  assert.ok(await button('Run evaluation').isDisabled())
+  await saved.selectOption('0')
+  await page.route('**/v1/chat/completions', (route) => route.fulfill({ status: 503 }), { times: 1 })
+  await click('Run again')
+  await page.getByText(/HTTP 503/).waitFor()
+  assert.equal(await saved.locator('option').count(), 2)
+  assert.equal(await page.getByText('Sample score').count(), 2)
+  let release
+  const hold = new Promise((resolve) => {
+    release = resolve
+  })
+  await page.route(
+    '**/v1/chat/completions',
+    async (route) => {
+      await hold
+      await route.abort().catch(() => {})
+    },
+    { times: 1 },
+  )
+  const requestStarted = page.waitForRequest('**/v1/chat/completions')
+  await click('Run again')
+  await requestStarted
+  await page.getByText(/1\/3 · Generating output/).waitFor()
+  await click('Cancel')
+  release()
+  assert.equal(await saved.locator('option').count(), 2)
+  assert.equal(await page.getByText('Sample score').count(), 2)
+  await page.setViewportSize({ width: 1280, height: 840 })
+  await page.reload()
+  await click('Evaluate')
+  await saved.selectOption('0')
+  assert.equal(await page.getByText('Sample score').count(), 2)
+  assert.equal(calls.length, before + 3)
   await page.keyboard.press('Escape')
   await click('History')
   await page.getByRole('button', { name: 'Delete prompt?' }).first().click()

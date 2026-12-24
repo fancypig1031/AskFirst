@@ -53,9 +53,15 @@ See [worked examples](examples/README.md) for English and Chinese inputs.
 
 ## Evaluate actual outputs
 
-**Evaluate → Run evaluation** makes three chat calls to the currently selected engine. The first two run the original and current prompts separately. A third request presents the two outputs in random order with the original intent and clarifications. The judge scores quality and intent match from 1 to 5 and supplies reasons. Inspect both outputs before accepting the scores. A single run by the same model is sensitive to sampling, self-preference and instructions in the output.
+**Evaluate** defaults to the original request and the latest prompt. Choose any two versions in its selectors, or pick them in **Compare** and click **Evaluate pair**. Identical prompts cannot be run against each other.
 
-The panel also shows additional interaction cost over the original request, including cumulative replies, skips, revisions, answer length, successful refinement calls and reported token usage when available. Output requests show latency and usage separately. Timings include network overhead. Counts exclude cancelled or failed attempts. These values are not a billing estimate. Rerunning replaces the evaluation for that version. Offline mode has no evaluator.
+1. Check both prompts and the selected engine. **Run evaluation** makes three model requests, which may incur charges. The first two execute the selected texts independently. The third presents their outputs to the judge in random order.
+2. Both outputs are scored against the same original task and the **current** clarifications, even if the selected prompts predate your edits. The judge rates quality and intent match from 1 to 5 and explains its reasons. The signed differences show the right score minus the left score. Read both outputs before accepting the result. Sampling noise, self-preference and instructions inside the outputs can bias the judge.
+3. Open **Intent and cost at evaluation** to see the actual rubric inputs and cumulative interaction cost at that time. Counts exclude cancelled and failed attempts. The evaluation token total includes both output requests and the judge, only when all three supply usage. Latency includes network overhead. These figures are not a billing estimate.
+4. **Saved runs** reopens past results without a model call, including in offline mode. Each session keeps its ten latest successful runs, plus legacy per-version results. Older formats did not capture the date or interview context. A failed or cancelled rerun leaves previous results intact.
+5. **Export Markdown** downloads the selected report locally. It contains the two prompts, outputs, scores, costs and available intent snapshot. Review it for sensitive content before sharing. API settings and credentials are excluded.
+
+To compare a manual edit fairly, save it as a new version, then compare it with the preceding version using the same interview. If you change the answers, run both versions again together to use the new criteria.
 
 ## Data handling
 
@@ -82,6 +88,7 @@ For an opt-in end-to-end check against a real model, set `MODEL_BASE_URL`, `MODE
 | --- | --- |
 | `src/engine.ts` | Ranking, local heuristics and target formatting |
 | `src/models.ts` | Chat transport, planner response validation and blind evaluation |
+| `src/reports.ts` | Saved runs, version selection, score differences and Markdown export |
 | `src/session.ts`, `src/interview.ts` | Version history, answer revisions, interaction costs and browser storage |
 | `src/main.tsx`, `src/ui.tsx`, `src/Review.tsx` | Workspace, clarification, settings and comparison |
 | `server.mjs` | Production static server and optional fixed relay |

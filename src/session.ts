@@ -1,4 +1,5 @@
 import type { Analysis, Brief, Target } from './engine.ts'
+import type { Report } from './reports.ts'
 import type { Evaluation } from './models.ts'
 
 export type Version = { text: string; target: Target; edited?: boolean; evaluation?: Evaluation }
@@ -7,6 +8,7 @@ export type Session = Brief & {
   updated: number
   analysis: Analysis
   versions: Version[]
+  reports?: Report[]
   finished: boolean
   cost?: { answered: number; skipped: number; characters: number; revisions: number }
   calls: number

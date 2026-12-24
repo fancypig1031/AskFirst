@@ -40,7 +40,8 @@ import {
   type Mode,
   type Target,
 } from './engine'
-import { analyze, evaluate, defaults, type Config } from './models'
+import { recordReport, promptAt, type Pair } from './reports'
+import { analyze, evaluate, defaults, type Config, type EvaluationStep } from './models'
 import { answerAt, recover, remember, responseInput, responseText, type Correction } from './interview'
 import { interactionCost, append, read, persist, type Session } from './session'
 import { Home, Settings, Ask, Modal, examples, TargetSelect } from './ui'
@@ -71,6 +72,9 @@ function App() {
   const [tabError, tabFailed] = useState(false)
   const [pending, loading] = useState<'analysis' | 'evaluation' | null>(null)
   const [editing, edit] = useState<string | null>(resume.editing ?? null)
+  const [pair, choosePair] = useState<Pair>([0, 1])
+  const [step, progress] = useState<EvaluationStep>(1)
+  const [returnToReview, setReturnToReview] = useState(false)
   const [copied, copy] = useState(false)
   const [error, warn] = useState('')
   const [full, storageError] = useState(false)
@@ -130,6 +134,7 @@ function App() {
   }
   function close() {
     if (pending === 'evaluation') stop()
+    setReturnToReview(false)
     open(null)
     warn('')
     search('')
@@ -214,6 +219,7 @@ function App() {
           id: s?.id ?? crypto.getRandomValues(new Uint32Array(4)).join('-'),
           updated: Date.now(),
           versions: s?.versions ?? [],
+          reports: s?.reports,
           analysis,
           cost: s ? interactionCost(s, brief.answers.at(-1)?.value, !!correction) : undefined,
           calls: (s?.calls ?? 0) + Number(online),
@@ -232,16 +238,27 @@ function App() {
       }
     })
   }
+  function showReview(selected: Pair) {
+    choosePair(selected)
+    modal('evaluate')
+  }
   function run() {
-    if (!s || !current) return
-    if (!online) {
+    if (!s) return
+    if (!online || (config.provider === 'openai' && !config.key)) {
+      setReturnToReview(true)
       modal('settings')
+      if (online) warn(t('Re-enter your API key after reloading.', '刷新后请重新输入 API 密钥。'))
       return
     }
+    const first = promptAt(s, pair[0])
+    const second = promptAt(s, pair[1])
+    if (first === second) return
     void request('evaluation', async (signal) => {
-      const result = await evaluate(config, s, current.text, signal, lang)
-      return () =>
-        save({ ...s, versions: [...s.versions.slice(0, -1), { ...current, evaluation: result }] })
+      const result = await evaluate(config, s, second, signal, lang, {
+        baseline: first,
+        onStep: progress,
+      })
+      return () => save(recordReport(s, pair, result))
     })
   }
   async function clipboard(text: string) {
@@ -593,7 +610,7 @@ function App() {
                         <GitCompare />
                         {t('Compare', '对比')}
                       </button>
-                      <button disabled={blocked} onClick={() => modal('evaluate')}>
+                      <button disabled={blocked} onClick={() => showReview([0, s.versions.length])}>
                         <FlaskConical />
                         {t('Evaluate', '评测')}
                       </button>
@@ -629,6 +646,7 @@ function App() {
                 configure(c)
                 persist('config', { ...c, key: '' })
                 close()
+                if (returnToReview) showReview(pair)
               }}
             />
           )}
@@ -733,6 +751,7 @@ function App() {
           )}
           {panel === 'compare' && s && (
             <Compare
+              evaluate={showReview}
               s={s}
               lang={lang}
               restore={(v) => {
@@ -741,8 +760,24 @@ function App() {
               }}
             />
           )}
+          {panel === 'evaluate' && full && (
+            <div className="notice" role="alert">
+              {t(
+                'Browser storage unavailable. Export new results before reloading.',
+                '浏览器存储不可用，刷新前请导出新报告。',
+              )}
+            </div>
+          )}
           {panel === 'evaluate' && s && (
-            <Review s={s} lang={lang} model={online ? model : ''} busy={busy} run={run} stop={stop} />
+            <Review
+              key={s.reports?.[0]?.snapshot?.created ?? 0}
+              {...{ s, lang, busy, run, stop, step, pair }}
+              change={(p) => {
+                choosePair(p)
+                warn('')
+              }}
+              model={online ? model : ''}
+            />
           )}
         </Modal>
       )}

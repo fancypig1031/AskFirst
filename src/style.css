@@ -740,6 +740,57 @@ pre,
 .actions svg {
   width: 16px;
 }
+.versions > div {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.versions > div + div {
+  flex-basis: 26px;
+}
+.compareActions,
+.reportHeader {
+  flex-wrap: wrap;
+}
+.compareActions > span {
+  margin-right: auto;
+}
+.compareActions button.primary {
+  margin-left: 0;
+}
+.saved {
+  white-space: nowrap;
+  font-size: 13px;
+  gap: 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.reviewRun {
+  gap: 20px;
+}
+.reviewRun small {
+  max-width: 525px;
+}
+.progress {
+  color: var(--muted);
+  font-size: 13px;
+}
+.reportHeader small {
+  display: block;
+  margin-top: 5px;
+}
+.sourcePrompt {
+  margin: 10px 0;
+}
+.sourcePrompt summary,
+.metrics summary {
+  display: list-item;
+  font-size: 13px;
+}
+.sourcePrompt pre,
+.metrics pre {
+  max-height: 210px;
+  font-size: 13px;
+}
 .outputs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -757,6 +808,9 @@ pre,
   background: var(--soft);
   padding: 16px;
   border-radius: 10px;
+}
+.metrics:not([open]) {
+  padding: 11px 15px;
 }
 .metrics p {
   font-size: 13px;
@@ -949,6 +1003,31 @@ ins {
   }
   footer {
     font-size: 11px;
+  }
+}
+@media (max-width: 520px) {
+  .compareActions > span {
+    width: 100%;
+  }
+  .compareActions button {
+    flex: auto;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .versions select,
+  .saved select {
+    text-overflow: ellipsis;
+    padding: 9px 6px;
+    font-size: 13px;
+  }
+  .reviewRun,
+  .reportHeader {
+    gap: 10px;
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .reviewRun .primary {
+    margin: 0;
   }
 }
 @media (max-width: 450px) {
