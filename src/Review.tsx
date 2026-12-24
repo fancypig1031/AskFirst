@@ -1,3 +1,4 @@
+import { rubric } from './intent'
 import { useState } from 'react'
 import { diffWordsWithSpace } from 'diff'
 import { ArrowRight, Download, FlaskConical, LoaderCircle } from 'lucide-react'
@@ -119,8 +120,7 @@ function Cost({ s, report, lang }: { s: Session; report?: Report; lang: Lang }) 
   const snapshot = report?.snapshot
   const cost = snapshot?.cost ?? interactionCost(s)
   const { calls, tokens } = snapshot ?? s
-  const answers =
-    snapshot?.answers ?? s.answers.map((a) => ({ question: a.question.text, value: a.value }))
+  const answers = snapshot?.answers ?? rubric(s)
   return (
     <details className="metrics">
       <summary>
@@ -131,6 +131,12 @@ function Cost({ s, report, lang }: { s: Session; report?: Report; lang: Lang }) 
       <p>
         {cost.answered} {t('answered', '次回答')} · {cost.skipped} {t('skipped', '次跳过')} ·{' '}
         {cost.characters} {t('answer characters', '个回答字符')}
+        {!!cost.intentUpdates && (
+          <>
+            {' '}
+            · {cost.intentUpdates} {t('intent updates', '次意图更新')}
+          </>
+        )}
         {cost.revisions > 0 && (
           <>
             <br />
@@ -213,10 +219,11 @@ export function Review({ s, lang, pair, change, model, run, busy, stop, step }: 
   const report = reports[selected]
   const duplicate = promptAt(s, pair[0]) === promptAt(s, pair[1])
   const past = report?.snapshot?.answers
+  const active = rubric(s)
   const changed =
     past &&
-    (past.length !== s.answers.length ||
-      past.some((a, i) => a.question !== s.answers[i].question.text || a.value !== s.answers[i].value))
+    (past.length !== active.length ||
+      past.some((a, i) => a.question !== active[i].question || a.value !== active[i].value))
   return (
     <>
       <VersionPickers

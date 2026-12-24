@@ -1,3 +1,4 @@
+import { rubric } from './intent.ts'
 import { translator, type Lang } from './engine.ts'
 import type { Evaluation } from './models.ts'
 import { interactionCost, type Session } from './session.ts'
@@ -51,7 +52,7 @@ export function recordReport(s: Session, pair: Pair, result: Evaluation): Sessio
     result,
     snapshot: {
       created,
-      answers: s.answers.map((a) => ({ question: a.question.text, value: a.value })),
+      answers: rubric(s),
       cost: interactionCost(s),
       calls: s.calls,
       tokens: s.tokens,
@@ -116,7 +117,8 @@ export function markdown(s: Session, report: Report, lang: Lang) {
         ' · ' +
         cost.characters +
         ' ' +
-        t('answer characters', '个回答字符'),
+        t('answer characters', '个回答字符') +
+        (cost.intentUpdates ? ' · ' + cost.intentUpdates + ' ' + t('intent updates', '次意图更新') : ''),
       calls +
         ' ' +
         t('refinement calls', '次优化调用') +

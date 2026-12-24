@@ -10,7 +10,13 @@ export type Session = Brief & {
   versions: Version[]
   reports?: Report[]
   finished: boolean
-  cost?: { answered: number; skipped: number; characters: number; revisions: number }
+  cost?: {
+    answered: number
+    skipped: number
+    characters: number
+    revisions: number
+    intentUpdates?: number
+  }
   calls: number
   tokens: number | null
   engine: string
@@ -30,6 +36,7 @@ export function interactionCost(
   }
   if (value === undefined) return cost
   return {
+    ...cost,
     answered: cost.answered + Number(!!value),
     skipped: cost.skipped + Number(!value),
     characters: cost.characters + Array.from(value).length,

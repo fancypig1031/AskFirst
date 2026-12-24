@@ -1,3 +1,13 @@
+import {
+  evidence,
+  integrate,
+  intentMap,
+  localSuggestions,
+  rank,
+  type Decision,
+  type Attribute,
+  type Suggestion,
+} from './intent.ts'
 export type Lang = 'en' | 'zh'
 export type Mode = 'quick' | 'standard' | 'deep'
 export const limits = { quick: 1, standard: 3, deep: 6 }
@@ -10,6 +20,8 @@ export type Question = {
   kind: 'single' | 'multi' | 'text'
   options: string[]
   gain: number
+  conflict?: boolean
+  source?: 'model' | 'rule'
   impact: number
 }
 export type ResponseInput = { selected: string[]; custom: string }
@@ -17,6 +29,7 @@ export type Answer = { question: Question; value: string; input?: ResponseInput 
 export type Brief = {
   raw: string
   answers: Answer[]
+  decisions?: Decision[]
   mode: Mode
   lang: Lang
 }
@@ -27,6 +40,8 @@ export type Analysis = {
   instructions: string
   format: string
   questions: Question[]
+  suggestions?: Suggestion[]
+  fields?: Attribute[]
 }
 
 export const translator = (lang: Lang) => (en: string, zh: string) => (lang === 'en' ? en : zh)
@@ -35,20 +50,21 @@ export function detectLanguage(raw: string, fallback: Lang): Lang {
   return /[a-z]{3}/i.test(raw) ? 'en' : fallback
 }
 
-const normalize = (s: string) => s.toLowerCase().replace(/[\p{P}\p{Z}\s]/gu, '')
 export function nextQuestion(brief: Brief, questions: Question[]) {
   if (brief.answers.length >= limits[brief.mode]) return
-  const used = new Set(
-    brief.answers.flatMap(({ question }) => [normalize(question.id), normalize(question.text)]),
-  )
-  return questions
-    .filter((q) => q.impact * q.gain >= 6 && !used.has(normalize(q.id)) && !used.has(normalize(q.text)))
-    .sort((a, b) => b.impact * b.gain - a.impact * a.gain)[0]
+  return rank(brief, questions)[0]
 }
 
 export function renderPrompt(brief: Brief, analysis: Analysis, target: Target) {
   const t = translator(brief.lang)
   const answers = brief.answers.filter((a) => a.value).map((a) => '- ' + a.question.text + ' ' + a.value)
+  for (const d of brief.decisions ?? []) if (d.choice) answers.push('- ' + d.label + ' — ' + d.choice)
+  const unresolved = intentMap(brief, analysis).conflicts
+  if (unresolved.length)
+    answers.push(
+      t('Before proceeding, clarify these unresolved conflicts:', '执行前请先确认以下未解决的冲突：'),
+      ...unresolved.map((q) => '- ' + q.options.join(' ↔ ')),
+    )
   const sections = [
     ['task', t('Task', '任务'), brief.raw],
     [
@@ -91,7 +107,7 @@ export function renderPrompt(brief: Brief, analysis: Analysis, target: Target) {
 export function offline(brief: Brief): Analysis {
   const { raw, answers } = brief
   const t = translator(brief.lang)
-  const context = [raw, ...answers.map((a) => a.value)].join('\n')
+  const context = evidence(brief)
   const has = (pattern: RegExp) => pattern.test(context)
   const code = has(
     /\b(code|debug|app|api|website|script|python|javascript|sql|react|typescript|program|software)\b|程序|代码|应用|网站|网页|开发|脚本|编程|接口|报错/i,
@@ -135,49 +151,6 @@ export function offline(brief: Brief): Analysis {
       gain,
     })
   }
-
-  const conflicts = [
-    [
-      /\bonly (in )?english\b|仅用英文|只用英语/i,
-      /only (in )?chinese|仅用中文|只用中文/i,
-      t('English only', '仅用英文'),
-      t('Chinese only', '仅用中文'),
-    ],
-    [
-      /no (external |third.party )?(libraries|dependencies)|零依赖|不用第三方库/i,
-      /\b(react|vue|django|pandas)\b/i,
-      t('No dependencies', '零依赖'),
-      t('Use the specified library', '使用指定的库'),
-    ],
-    [
-      /one sentence|single sentence|一句话/i,
-      /multiple paragraphs|detailed report|多段|详细报告/i,
-      t('One sentence', '一句话'),
-      t('Detailed report', '详细报告'),
-    ],
-  ] as const
-  for (const [a, b, x, y] of conflicts) {
-    if (a.test(raw) && b.test(raw))
-      ask(
-        'conflict' + x,
-        t('Which requirement takes priority?', '冲突的要求中哪条优先？'),
-        x + ' ↔ ' + y,
-        [x, y],
-        5,
-        5,
-      )
-  }
-  const min = raw.match(/(?:at least|minimum of|至少|不少于)\s*(\d+)\s*(words?|characters?|字)/i)
-  const max = raw.match(/(?:at most|no more than|最多|不超过)\s*(\d+)\s*(words?|characters?|字)/i)
-  if (min && max && Number(min[1]) > Number(max[1]) && min[2] === max[2])
-    ask(
-      'lengthConflict',
-      t('Which length limit should apply?', '以哪条长度限制为准？'),
-      t('The minimum exceeds the maximum.', '最小长度超过了最大长度。'),
-      [min[0], max[0]],
-      5,
-      5,
-    )
 
   if (
     code &&
@@ -366,12 +339,13 @@ export function offline(brief: Brief): Analysis {
     .filter((s) =>
       /\d|\b(must|without|only|for|use|avoid|in|using)\b|必须|仅|不能|不超过|面向|使用|不要/i.test(s),
     )
-  return {
+  return integrate(brief, {
     type,
     goal: answers.find((a) => a.question.id === 'goal')?.value || raw,
     constraints,
     instructions,
     format,
     questions,
-  }
+    suggestions: localSuggestions(brief, questions, type),
+  })
 }

@@ -35,13 +35,30 @@ The client appends `/chat/completions`. Choose a model that accepts system messa
 
 The separate **Universal**, **GPT**, **Claude**, **Gemini** and **Llama** options select formatting conventions for the *destination* prompt. They use plain sections, Markdown headings, XML, context before task, and compact numbered instructions respectively. Switching formats makes no model call. It rebuilds from the brief and analysis. Manual edits remain accessible in **Compare**.
 
+## Intent map
+
+Open **Intent map** above the current question. The overview identifies the task and distinguishes the interpreted goal from evidence supplied by the user.
+
+| Section | What you can do |
+| --- | --- |
+| Confirmed | Inspect the original text, quoted details, answers and explicit decisions. Use **Edit original** or **Review answers** to correct the source. |
+| Assumptions | Review who suggested a default and why. Accept, customize, dismiss or reset it. **Accept all** applies only to pending suggestions. |
+| Unknowns | Fill in known details directly, even after finishing. Leave uncertain fields blank. |
+| Conflicts | Choose a priority or enter a compromise. Skipping a conflict leaves it visible in the map. |
+
+**Apply changes** saves a new version and replans the remaining questions. Each applied batch counts as one intent update in the cost summary, uses no interview turns and makes one planning request when connected. Closing the map discards unapplied edits. Explicit decisions persist across ordinary answers until you clear or reset them. They enter the next analysis, prompt and evaluation rubric. Dismissed defaults are sent to the planner as exclusions, never as confirmed requirements. The original request stays intact, with clarifications taking precedence. Review the draft for any model paraphrases of unwanted defaults.
+
+Try **Quick** with “Build a fully offline web app with real-time cloud sync.” Open **Why this question?** to see why connectivity outranks the technology choice. Skip it, then resolve it through **Intent map**. Compare the updated prompt with V1. The earlier version flags the conflict and the new one records your decision.
+
 ## How clarification works
 
 1. Extract the task category, goal and constraints. The model considers missing details, implied requirements and contradictions using the original request and all prior answers.
-2. Rank candidate questions by estimated information gain × impact, each scored from 1 to 5. These estimates are heuristics. Discard products below 6 and previously answered or skipped IDs and normalized question texts.
+2. Prioritize unresolved conflicts, then rank questions by estimated information gain × task impact, each scored from 1 to 5. Ordinary questions need a product of at least 6. Ties follow planner order. Previously answered, skipped or confirmed fields are filtered out. **Why this question?** shows the rationale, source, priority and next candidate when available. Scores are heuristic estimates.
 3. Show one question at a time. Answer with one choice, several choices or free text. Skip unknowns. Each round generates a complete draft and reconsiders the remaining questions.
 4. Stop when there are no qualifying questions, when the user finishes early, or after **Quick** (1), **Standard** (3) or **Deep** (6) questions. The model may still paraphrase a previous question under a new ID.
 5. Copy, edit or compare the draft against the original or any two saved versions. Restoring an older text creates a new version. Later answers create a fresh draft from the interview.
+
+Local rules cover common incompatible length, language, dependency, detail and connectivity requirements. A connected model may also flag semantic conflicts with two supporting quotes. Evidence matching checks that quotes occur in the input. It cannot prove their interpretation or rule out missed conflicts. Older sessions without structured metadata gain the new analysis on the next refinement.
 
 ## Revise and resume
 
@@ -67,7 +84,7 @@ To compare a manual edit fairly, save it as a new version, then compare it with 
 
 - The browser retains the latest 50 sessions, drafts, evaluation results, preferences, endpoint and model ID in local storage. Remove a session through **History**. If storage fills, the interface warns that changes are in memory.
 - The API key stays in page memory. Re-enter it after a reload. Never put keys in URLs or committed files. Use a trusted device and provider.
-- Offline refinement runs in the browser. Connected refinement sends the request and dialogue to the configured endpoint. Evaluation also sends generated text to the model. A configured relay forwards requests, including the bearer token, to its fixed upstream.
+- Offline refinement runs in the browser. Connected refinement sends the request, dialogue and intent decisions to the configured endpoint. Evaluation also sends generated text to the model. A configured relay forwards requests, including the bearer token, to its fixed upstream.
 - No accounts, analytics or cloud history. See [deployment and privacy notes](docs/deployment.md) before hosting for others.
 
 ## Development
@@ -86,7 +103,8 @@ For an opt-in end-to-end check against a real model, set `MODEL_BASE_URL`, `MODE
 
 | File | Responsibility |
 | --- | --- |
-| `src/engine.ts` | Ranking, local heuristics and target formatting |
+| `src/engine.ts` | Local question generation and target formatting |
+| `src/intent.ts`, `src/IntentPanel.tsx` | Evidence, decision management, conflicts, ranking and clarification explanations |
 | `src/models.ts` | Chat transport, planner response validation and blind evaluation |
 | `src/reports.ts` | Saved runs, version selection, score differences and Markdown export |
 | `src/session.ts`, `src/interview.ts` | Version history, answer revisions, interaction costs and browser storage |

@@ -615,6 +615,219 @@ details[open] summary {
 details[open] summary svg {
   transform: rotate(90deg);
 }
+.intent-open {
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+  justify-content: flex-start;
+  padding: 12px 14px;
+  gap: 12px;
+  margin-bottom: 22px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.intent-open span {
+  flex: 1;
+  min-width: 0;
+}
+.intent-open small,
+.intent-open strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+}
+.intent-open strong {
+  font-weight: 560;
+  line-height: 1.5;
+}
+.intent-open > svg:last-child {
+  color: var(--muted);
+  width: 15px;
+}
+.question .why {
+  margin: -9px 0 18px;
+}
+.why summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-weight: 500;
+  width: fit-content;
+}
+.why summary svg {
+  width: 14px;
+  height: 14px;
+}
+.why[open] summary svg {
+  transform: none;
+}
+.why > div {
+  border-left: 2px solid var(--line);
+  padding: 2px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.question .why p {
+  font-size: 13px;
+  margin: 4px 0;
+}
+dialog:has(.intent-body) {
+  width: min(580px, 94vw);
+}
+.modal:has(.intent-body) {
+  padding-bottom: 0;
+}
+.intent-body {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.intent-body h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 6px;
+}
+.intent-body section {
+  margin-top: 21px;
+}
+.intent-body section > p,
+.proposal p {
+  font-size: 13px;
+}
+.intent-goal {
+  padding: 13px 15px;
+  background: var(--soft);
+  border-radius: 10px;
+}
+.intent-goal p {
+  color: var(--ink);
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.proposal {
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  padding: 13px 15px;
+}
+.proposal .between {
+  align-items: flex-start;
+  gap: 10px;
+}
+.proposal .between small {
+  flex: none;
+}
+.proposal p {
+  margin-top: 4px;
+}
+.proposal button,
+.intent-body .outline {
+  font-size: 12.5px;
+  padding: 0 9px;
+  min-height: 31px;
+  gap: 5px;
+}
+.proposal svg {
+  width: 14px;
+  height: 14px;
+}
+.proposal .decisionActions,
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  gap: 3px;
+}
+.proposal .decisionActions {
+  margin-left: -7px;
+}
+.choices button {
+  border: 1px solid var(--line);
+  white-space: normal;
+  padding: 6px 10px;
+  text-align: left;
+}
+.choices button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+}
+.suggested,
+.chosen {
+  margin-top: 4px;
+  white-space: pre-wrap;
+}
+.chosen {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 560;
+}
+.customDecision textarea {
+  margin: 10px 0;
+}
+.manual-field {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+.manual-field summary {
+  font-size: 13.5px;
+}
+.manual-field summary svg:last-child:not(:first-child) {
+  margin-left: auto;
+  transform: none;
+}
+.manual-field textarea {
+  margin-top: 6px;
+}
+.manual-field button {
+  font-size: 12.5px;
+}
+.manual-field small {
+  display: block;
+  margin-top: -6px;
+}
+.fact {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+  white-space: pre-wrap;
+}
+.fact small {
+  display: block;
+  margin: 3px 0;
+}
+.intent-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+  padding: 15px 0 18px;
+  gap: 16px;
+  justify-content: space-between;
+}
+.intent-footer small {
+  font-size: 12px;
+  max-width: 305px;
+}
+@media (max-width: 500px) {
+  .intent-footer {
+    flex-direction: column;
+    gap: 6px;
+    align-items: stretch;
+  }
+  .intent-footer .primary {
+    margin: 0;
+  }
+  .intent-body {
+    font-size: 14px;
+  }
+  .proposal {
+    padding: 10px 12px;
+  }
+  .intent-body button {
+    min-height: 36px;
+  }
+}
 .answers {
   margin-top: -7px;
 }

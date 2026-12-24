@@ -19,7 +19,6 @@ import {
   Copy,
   GitCompare,
   FlaskConical,
-  CheckCheck,
   Cpu,
   ArrowUpRight,
   LoaderCircle,
@@ -45,11 +44,13 @@ import { analyze, evaluate, defaults, type Config, type EvaluationStep } from '.
 import { answerAt, recover, remember, responseInput, responseText, type Correction } from './interview'
 import { interactionCost, append, read, persist, type Session } from './session'
 import { Home, Settings, Ask, Modal, examples, TargetSelect } from './ui'
+import { IntentSummary, IntentPanel, StopReason, WhyQuestion } from './IntentPanel'
+import type { Decision } from './intent'
 import { Compare, Review } from './Review'
 import '@fontsource-variable/inter'
 import './style.css'
 
-type Panel = 'history' | 'examples' | 'help' | 'settings' | 'compare' | 'evaluate' | 'delete'
+type Panel = 'intent' | 'history' | 'examples' | 'help' | 'settings' | 'compare' | 'evaluate' | 'delete'
 function App() {
   const [lang, language] = useState<Lang>(() =>
     read('lang', navigator.language.startsWith('zh') ? 'zh' : 'en'),
@@ -93,6 +94,7 @@ function App() {
   const model = online ? config.model : t('Offline mode', '离线模式')
   const busy = !!pending
   const title = {
+    intent: t('Intent map', '需求意图'),
     settings: t('Model settings', '模型设置'),
     history: t('History', '历史记录'),
     examples: t('Examples', '示例库'),
@@ -133,7 +135,7 @@ function App() {
     loading(null)
   }
   function close() {
-    if (pending === 'evaluation') stop()
+    if (pending === 'evaluation' || panel === 'intent') stop()
     setReturnToReview(false)
     open(null)
     warn('')
@@ -196,17 +198,19 @@ function App() {
       }
     }
   }
-  function refine(skip = false) {
-    if (s ? !q : !raw.trim()) return
+  function refine(skip = false, decisions?: Decision[]) {
+    if (s ? !q && !decisions : !raw.trim()) return
     const form = skip ? responseInput() : (correction?.input ?? input)
     const brief: Brief =
-      s && q
-        ? answerAt(s, correction?.index ?? s.answers.length, {
-            question: q,
-            value: responseText(form, s.lang),
-            input: form,
-          })
-        : { raw: raw.trim(), lang: detectLanguage(raw, lang), mode, answers: [] }
+      decisions && s
+        ? { raw: s.raw, lang: s.lang, mode: s.mode, answers: s.answers, decisions }
+        : s && q
+          ? answerAt(s, correction?.index ?? s.answers.length, {
+              question: q,
+              value: responseText(form, s.lang),
+              input: form,
+            })
+          : { raw: raw.trim(), lang: detectLanguage(raw, lang), mode, answers: [] }
     const selected = current?.target ?? target
     void request('analysis', async (signal) => {
       const { analysis, tokens } = online
@@ -221,18 +225,23 @@ function App() {
           versions: s?.versions ?? [],
           reports: s?.reports,
           analysis,
-          cost: s ? interactionCost(s, brief.answers.at(-1)?.value, !!correction) : undefined,
+          cost: s
+            ? decisions
+              ? { ...interactionCost(s), intentUpdates: (s.cost?.intentUpdates ?? 0) + 1 }
+              : interactionCost(s, brief.answers.at(-1)?.value, !!correction)
+            : undefined,
           calls: (s?.calls ?? 0) + Number(online),
           tokens: total,
           engine: online ? model : '',
-          finished: !nextQuestion(brief, analysis.questions),
+          finished: !!(decisions && s?.finished && next) || !nextQuestion(brief, analysis.questions),
         },
         { text: renderPrompt(brief, analysis, selected), target: selected },
       )
       return () => {
         save(item)
+        if (decisions) open(null)
         revise(null)
-        change(responseInput())
+        if (!decisions || nextQuestion(brief, analysis.questions)?.id !== q?.id) change(responseInput())
         write('')
         document.querySelector('main')?.scrollTo(0, 0)
       }
@@ -449,22 +458,7 @@ function App() {
             </button>
             <div className="workgrid">
               <section>
-                <details className="brief">
-                  <summary>
-                    <ChevronRight />
-                    {s.analysis.type} · {t('Task analysis', '任务分析')}
-                  </summary>
-                  <b>{t('Goal', '目标')}</b>
-                  <p>{s.analysis.goal}</p>
-                  {!!s.analysis.constraints.length && (
-                    <>
-                      <b>{t('Constraints', '约束')}</b>
-                      <p>{s.analysis.constraints.join(' · ')}</p>
-                    </>
-                  )}
-                  <b>{t('Original', '原始需求')}</b>
-                  <p>{s.raw}</p>
-                </details>
+                <IntentSummary s={s} lang={lang} disabled={blocked} open={() => modal('intent')} />
                 {!!s.answers.length && !correction && (
                   <details className="brief answers">
                     <summary>
@@ -512,6 +506,7 @@ function App() {
                         revise(null)
                         warn('')
                       }}
+                      explanation={!correction && <WhyQuestion {...{ s, lang, q }} />}
                       submit={refine}
                     />
                     {pending === 'analysis' ? (
@@ -533,15 +528,8 @@ function App() {
                     )}
                   </>
                 ) : (
-                  <div className="done">
-                    <CheckCheck />
-                    <h2>{t('Your prompt is ready', '提示词已生成')}</h2>
-                    <p>
-                      {t(
-                        'Review the draft, compare versions or test both prompts with a model.',
-                        '可编辑成品、对比版本，或用模型评测优化前后的输出。',
-                      )}
-                    </p>
+                  <div>
+                    <StopReason {...{ s, lang }} />
                     {next && (
                       <button
                         className="outline resume"
@@ -638,6 +626,9 @@ function App() {
           wide={panel === 'compare' || panel === 'evaluate'}
         >
           {alert}
+          {panel === 'intent' && s && (
+            <IntentPanel {...{ s, lang, busy, stop, online }} apply={(items) => refine(false, items)} />
+          )}
           {panel === 'settings' && (
             <Settings
               lang={lang}

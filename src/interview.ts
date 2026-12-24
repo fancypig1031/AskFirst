@@ -35,6 +35,7 @@ export function answerAt(brief: Brief, index: number, answer: Answer): Brief {
   return {
     raw: brief.raw,
     lang: brief.lang,
+    decisions: brief.decisions?.filter((d) => d.id !== answer.question.id),
     mode: brief.mode,
     answers: [...brief.answers.slice(0, index), answer],
   }

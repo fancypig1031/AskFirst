@@ -347,9 +347,11 @@ export function Ask({
   previous,
   cancel,
   answerLang,
+  explanation,
 }: {
   lang: Lang
   answerLang: Lang
+  explanation?: ReactNode
   q: Question
   count: number
   mode: Mode
@@ -385,6 +387,7 @@ export function Ask({
       </small>
       <h2>{q.text}</h2>
       <p>{q.why}</p>
+      {explanation}
       {q.kind !== 'text' &&
         q.options.map((option) => (
           <label key={option} className="option">
